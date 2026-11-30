@@ -137,7 +137,7 @@ async function viewOf(requestId: string): Promise<ProvingRequestView> {
 
 describe("loadProvingPage: what can be filed", () => {
   webDbTest(
-    "offers each bench player the app can send for the chosen starter, marking the one-move ones",
+    "offers each bench player the app can send for the chosen starter, saying how many other starters move",
     async ({ database }) => {
       await asCommissioner(database.connection.db);
       scripted();
@@ -148,11 +148,11 @@ describe("loadProvingPage: what can be filed", () => {
       expect(choices.chosen).toBe(LILLARD);
       expect(choices.starters.map((each) => each.playerId)).toContain(LILLARD);
       expect(choices.options.find((option) => option.playerId === FEARS)).toMatchObject({
-        kind: "direct_swap",
+        movedStarters: 0,
         digest: editDigest(swap),
       });
       expect(choices.options.find((option) => option.playerId === EDEY)).toMatchObject({
-        kind: "one_move",
+        movedStarters: 1,
         moves: [
           { name: "Damian Lillard", fromSlot: "G", toSlot: "BE" },
           { name: expect.any(String), fromSlot: "UTIL", toSlot: "G" },
@@ -163,7 +163,7 @@ describe("loadProvingPage: what can be filed", () => {
   );
 
   webDbTest(
-    "leaves out a bench player who fits only if two other starters move",
+    "offers a bench player who fits only if two other starters move",
     async ({ database }) => {
       await asCommissioner(database.connection.db);
       scripted(utilGuardForwardOnly);
@@ -172,7 +172,9 @@ describe("loadProvingPage: what can be filed", () => {
 
       if (choices?.status !== "found") throw new Error("expected choices");
       expect(choices.options.map((option) => option.playerId)).toContain(FEARS);
-      expect(choices.options.map((option) => option.playerId)).not.toContain(EDEY);
+      expect(choices.options.find((option) => option.playerId === EDEY)).toMatchObject({
+        movedStarters: 2,
+      });
     }
   );
 

@@ -5,14 +5,14 @@ const options = [
   {
     playerId: 11,
     name: "Walker Kessler",
-    kind: "direct_swap" as const,
+    movedStarters: 0,
     moves: [],
     digest: "11:12>0",
   },
   {
     playerId: 22,
     name: "Keegan Murray",
-    kind: "one_move" as const,
+    movedStarters: 1,
     moves: [],
     digest: "22:12>4,3:4>0",
   },

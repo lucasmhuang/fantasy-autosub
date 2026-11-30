@@ -1,10 +1,10 @@
 import type { ClassifiableLineup } from "../lineup/classify-options";
 import type { SubRequestKind } from "./lifecycle";
-import { isAutomatableEdit, type LineupEdit, planLineupEdit } from "./lineup-edit";
+import { type LineupEdit, planLineupEdit } from "./lineup-edit";
 
 export type PreflightCheck =
   | { ok: true; edit: LineupEdit }
-  | { ok: false; detail: "designation_changed" | "no_automatable_edit" };
+  | { ok: false; detail: "designation_changed" | "no_edit_fits" };
 
 // The designation a request was accepted on: ESPN's at the request for a manager's request (OUT,
 // or SUSPENSION once the commissioner approved a suspension), and ESPN's at filing for an
@@ -36,8 +36,7 @@ export function checkPlanStillHolds(input: {
     return { ok: false, detail: "designation_changed" };
   }
   const edit = planLineupEdit(input);
-  if (edit === null || !isAutomatableEdit(edit))
-    return { ok: false, detail: "no_automatable_edit" };
+  if (edit === null) return { ok: false, detail: "no_edit_fits" };
   return { ok: true, edit };
 }
 

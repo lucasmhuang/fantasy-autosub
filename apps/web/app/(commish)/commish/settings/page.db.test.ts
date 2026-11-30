@@ -191,7 +191,7 @@ describe("the settings form's defaults", () => {
         "Approval required",
         "You approve each request before it runs.",
         "Auto",
-        "Requests that move at most one other starter run without you.",
+        "Requests run without you, except suspensions and playoff weeks.",
       ]) {
         expect(text).toContain(words);
       }

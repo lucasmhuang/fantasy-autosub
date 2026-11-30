@@ -7,10 +7,10 @@ import { chosenOption } from "./proving-state";
 
 type Found = Extract<ProvingChoices, { status: "found" }>;
 
-const KIND_WORDS: Record<ProvingOption["kind"], string> = {
-  direct_swap: "direct swap",
-  one_move: "one move",
-};
+function movesWords(movedStarters: number): string {
+  if (movedStarters === 0) return "direct swap";
+  return movedStarters === 1 ? "one move" : `${movedStarters} moves`;
+}
 
 // The starter to test with: choosing one loads its bench options.
 export function ProvingStarterPicker({ choices }: { choices: Found }) {
@@ -45,11 +45,7 @@ export function ProvingFileForm(props: {
   const [picked, setPicked] = useState<string | null>(null);
   const option = chosenOption(props.options, picked);
   if (option === null) {
-    return (
-      <p className="text-[14px] text-text-2">
-        No bench player can come in for him with at most one other starter moving.
-      </p>
-    );
+    return <p className="text-[14px] text-text-2">No bench player can come in for him.</p>;
   }
   return (
     <form method="post" action="/commish/proving/file" className="stack-12">
@@ -65,7 +61,7 @@ export function ProvingFileForm(props: {
         onChange={(event) => setPicked(event.currentTarget.value)}
         options={props.options.map((each) => ({
           value: String(each.playerId),
-          label: `${each.name} · ${KIND_WORDS[each.kind]}`,
+          label: `${each.name} · ${movesWords(each.movedStarters)}`,
         }))}
       />
       <Button type="submit" variant="confirm">

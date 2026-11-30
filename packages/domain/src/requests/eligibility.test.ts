@@ -357,7 +357,7 @@ describe("evaluateRequest: the proving request", () => {
     });
   });
 
-  it("accepts a one-move rearrangement and refuses one that moves two other starters", () => {
+  it("accepts a rearrangement, whether one other starter moves or two", () => {
     // A power forward for the C, once the UTIL center moves to C: one move.
     const oneMove = proving({
       lineup: testLineup([testPlayer(20, "pf")]),
@@ -376,9 +376,9 @@ describe("evaluateRequest: the proving request", () => {
       outcome: "valid",
       edit: { movedStarters: 1 },
     });
-    expect(evaluateRequest(twoMoves)).toEqual({
-      outcome: "refused",
-      reason: "replacement_cannot_start",
+    expect(evaluateRequest(twoMoves)).toMatchObject({
+      outcome: "valid",
+      edit: { movedStarters: 2 },
     });
   });
 });

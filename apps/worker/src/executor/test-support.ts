@@ -14,7 +14,7 @@ import {
   type WriteAttemptRecord,
   writeLeagueSettings,
 } from "@injurysub/db";
-import { type LineupMove, planRecord } from "@injurysub/domain";
+import { type LineupMove, planLineupEdit, planRecord } from "@injurysub/domain";
 import { createEspnWriteClient } from "@injurysub/espn";
 import { createFakeEspn, type FakeEspn } from "../fake-espn";
 import { sendWrite } from "./espn-write";
@@ -116,6 +116,30 @@ export function queuedRequest(setup: Setup, overrides: Partial<NewSubRequest>): 
     createdAt: minutesFrom(now, -60),
     ...overrides,
   };
+}
+
+// Sharpe takes the UTIL guard's slot on ESPN, so no UTIL starter can play G: Edey now fits for
+// Lillard only once two other starters move. The edit that does it, as the planner gives it.
+export async function needTwoMovesForEdey(setup: Setup): Promise<LineupMove[]> {
+  await setup.fake.write.applyLineup(
+    {
+      teamId: TEAM,
+      scoringPeriodId: 8,
+      moves: [
+        { playerId: UTIL_GUARD, fromSlot: "UTIL", toSlot: "BE" },
+        { playerId: SHARPE, fromSlot: "BE", toSlot: "UTIL" },
+      ],
+    },
+    { allowlist: new Set([TEAM]), beforeSend: async () => {} }
+  );
+  const { team } = await setup.fake.read.getLineup(TEAM);
+  const edit = planLineupEdit({
+    lineup: team,
+    injuredPlayerId: LILLARD,
+    replacementPlayerId: EDEY,
+  });
+  if (edit?.movedStarters !== 2) throw new Error("expected an edit that moves two other starters");
+  return edit.items;
 }
 
 // The request snapshot holds the edit confirmed when `plan` is given, as Confirm records it.

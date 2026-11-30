@@ -5,7 +5,7 @@ import type { ReadyRoute } from "./board-copy";
 import { surname } from "./option-copy";
 
 // How a confirmed request goes: sent at once, once approved, made by hand while automation is off
-// for the team, or decided by the commissioner (a move InjurySub doesn't make, or a suspension).
+// for the team, or decided by the commissioner (a suspension).
 export type ConfirmRoute = "now" | "approval" | "off" | "review";
 
 export function confirmRoute(status: OptionStatus, route: ReadyRoute): ConfirmRoute {
@@ -28,7 +28,14 @@ function shape(edit: BoardEdit) {
   return { injured, replacement, moves, openSlot };
 }
 
-const COUNTS = ["no", "one", "two", "three", "four", "five"];
+// "Adebayo moves to C and Markkanen to F/C to make room".
+function roomMade([first, ...rest]: BoardEdit["items"]): string {
+  const moved = [
+    `${first?.name} moves to ${first?.toSlot}`,
+    ...rest.map(({ name, toSlot }) => `${name} to ${toSlot}`),
+  ];
+  return `${[moved.slice(0, -1).join(", "), moved.at(-1)].filter(Boolean).join(" and ")} to make room`;
+}
 
 export function confirmSubtitle(
   route: ConfirmRoute,
@@ -37,9 +44,7 @@ export function confirmSubtitle(
 ): string {
   const { injured, replacement, moves, openSlot } = shape(edit);
   let kind: string;
-  if (moves.length > 1) kind = `${COUNTS[moves.length] ?? moves.length} other starters would move`;
-  else if (moves[0] !== undefined)
-    kind = `${moves[0].name} moves to ${moves[0].toSlot} to make room`;
+  if (moves.length > 0) kind = roomMade(moves);
   else if (openSlot) kind = `takes the open ${replacement?.toSlot ?? ""}`;
   else kind = `a straight swap into ${injured?.fromSlot ?? ""}`;
   return `${routeLabel(route, commissioner)} · ${kind}`;
@@ -70,10 +75,10 @@ type AfterCase = {
 // this says only when the swap goes and what posts with it (copy table 2, B).
 export function afterYouConfirm(at: AfterCase, commissioner: string): string {
   const coming = surname(shape(at.edit).replacement?.name ?? "");
-  if (at.route === "approval") {
+  if (at.route === "approval" || at.route === "review") {
     return `Nothing changes on ESPN until ${commissioner} approves. ${coming}'s points count from now either way.`;
   }
-  if (at.route === "off" || at.route === "review") {
+  if (at.route === "off") {
     return `${commissioner} settles it by hand. ${coming}'s points count from now.`;
   }
   if (at.rulesHeld) return "The swap runs now.";

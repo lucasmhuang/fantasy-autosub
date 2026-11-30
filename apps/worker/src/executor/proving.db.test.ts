@@ -18,6 +18,7 @@ import {
   LARSSON,
   LILLARD,
   lillardForEdey,
+  needTwoMovesForEdey,
   outbox,
   postedPlayers,
   rehearsingContextFor,
@@ -223,6 +224,23 @@ describe("the proving run", () => {
       expect(postedPlayers(setup, 0)).toEqual([LILLARD, UTIL_GUARD, EDEY]);
       expect(postedPlayers(setup, 3)).toEqual([EDEY, UTIL_GUARD, LILLARD]);
       expect(await slotsOn(setup, 8, LILLARD, UTIL_GUARD, EDEY)).toEqual(["G", "UTIL", "BE"]);
+    }
+  );
+
+  dbTest(
+    "restores a two-move rearrangement with its items reversed, all four players back",
+    async ({ database }) => {
+      const setup = await setUp(database.connection);
+      const moves = await needTwoMovesForEdey(setup);
+      await insertProving(setup, lillardForEdey);
+
+      const result = await runExecutorPass(sendingContextFor(setup));
+
+      expect(result).toMatchObject({ kind: "completed" });
+      const players = moves.map((move) => move.playerId);
+      expect(postedPlayers(setup, 1)).toEqual(players);
+      expect(postedPlayers(setup, 4)).toEqual([...players].reverse());
+      expect(await slotsOn(setup, 8, ...players)).toEqual(moves.map((move) => move.fromSlot));
     }
   );
 

@@ -105,8 +105,8 @@ function withBenchLine(playerId: number, fantasyPoints: number): ReadChange {
   });
 }
 
-// The UTIL guard able to play forward only: a center then fits Lillard's G only once he moves to
-// F and a guard-eligible forward moves to G (two moves).
+// The UTIL guard able to play forward only: a center then fits Lillard's G only once a UTIL
+// starter moves to F and a guard-eligible forward moves to G (two moves).
 const utilGuardForwardOnly = withEligibleSlots(UTIL_GUARD, ["SF", "F", "UTIL", "BE", "IR"]);
 
 // One bench player whom no starting slot can take.
@@ -311,7 +311,7 @@ describe("loadTeamBoard", () => {
   });
 
   webDbTest(
-    "says why the commissioner must handle an option that moves two other starters",
+    "offers an option that moves two other starters as Ready now, naming both moves",
     async () => {
       scripted("one-out-starter", utilGuardForwardOnly);
 
@@ -321,8 +321,17 @@ describe("loadTeamBoard", () => {
       );
 
       expect(options.find((option) => option.playerId === EDEY)).toMatchObject({
-        status: "review_required",
-        reason: "other_starters_move",
+        status: "ready_now",
+        reason: null,
+        edit: {
+          items: [
+            { playerId: LILLARD, fromSlot: "G", toSlot: "BE" },
+            { fromSlot: "F", toSlot: "G", name: expect.any(String) },
+            { fromSlot: "UTIL", toSlot: "F", name: expect.any(String) },
+            { playerId: EDEY, fromSlot: "BE", toSlot: "UTIL" },
+          ],
+          movedStarters: 2,
+        },
       });
     }
   );
@@ -376,7 +385,6 @@ describe("loadTeamBoard", () => {
           const routed = routeRequest({
             kind: "substitution",
             teamId: 1,
-            edit,
             injuredDesignation: "OUT",
             period: { isPlayoffs: false, hasOpponent: true },
             allowlist: [1],

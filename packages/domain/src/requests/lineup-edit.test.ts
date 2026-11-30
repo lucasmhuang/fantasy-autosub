@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClassifiableSlot, LineupMove } from "../lineup/classify-options";
 import { lineup, player } from "../lineup/test-lineups";
-import { isAutomatableEdit, planLineupEdit } from "./lineup-edit";
+import { planLineupEdit } from "./lineup-edit";
 import { inverseEdit } from "./proving";
 
 // Plays the items one at a time, counting each starting slot's players, and lists those that
@@ -142,27 +142,5 @@ describe("planLineupEdit", () => {
     expect(planLineupEdit({ lineup: input, injuredPlayerId: 4, replacementPlayerId: 21 })).toBe(
       null
     );
-  });
-});
-
-describe("isAutomatableEdit", () => {
-  it("automates an edit moving at most one other starter, an open slot's included", () => {
-    const items = [{ playerId: 4, fromSlot: "F", toSlot: "BE" }];
-
-    expect(isAutomatableEdit({ items, movedStarters: 0 })).toBe(true);
-    expect(isAutomatableEdit({ items, movedStarters: 1 })).toBe(true);
-    expect(isAutomatableEdit({ items, movedStarters: 2 })).toBe(false);
-  });
-
-  it("leaves a two-move rearrangement to the commissioner", () => {
-    // A point guard fits only once the UTIL forward moves to F/C and its forward-center to C.
-    const edit = planLineupEdit({
-      lineup: lineup([player(20, "pg")], { 8: player(8, "fc"), 10: player(10, "sf") }),
-      injuredPlayerId: 7,
-      replacementPlayerId: 20,
-    });
-
-    expect(edit?.movedStarters).toBe(2);
-    expect(edit && isAutomatableEdit(edit)).toBe(false);
   });
 });

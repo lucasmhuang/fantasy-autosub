@@ -16,7 +16,6 @@ import {
 } from "@injurysub/db";
 import {
   inverseEdit,
-  isAutomatableEdit,
   type LineupMove,
   PROVING_TEAM_ID,
   PROVING_TOKEN_TENTHS,
@@ -56,7 +55,7 @@ export type NamedMove = { name: string; fromSlot: string; toSlot: string };
 export type ProvingOption = {
   playerId: number;
   name: string;
-  kind: "direct_swap" | "one_move";
+  movedStarters: number;
   moves: NamedMove[];
   // The edit as the filing form carries it, which filing checks against ESPN then (R4).
   digest: string;
@@ -173,8 +172,8 @@ async function readProvingRecords() {
   }
 }
 
-// Team 1's starters as ESPN has them now, and for the one chosen each bench player the app may
-// put in on its own: a direct swap or a one-move rearrangement, never two moves (S9, S19).
+// Team 1's starters as ESPN has them now, and for the one chosen each bench player who can come in
+// for him (S9).
 async function provingChoices(starterId: number | null): Promise<ProvingChoices> {
   const read = await readTeamWeek(PROVING_TEAM_ID);
   if ("status" in read) return read;
@@ -208,14 +207,13 @@ function optionsFor(read: TeamWeekRead, injuredPlayerId: number): ProvingOption[
     if (player === null) return [];
     const replacementPlayerId = player.playerId;
     const edit = planLineupEdit({ lineup: read.lineup, injuredPlayerId, replacementPlayerId });
-    if (edit === null || !isAutomatableEdit(edit)) return [];
-    const kind = edit.movedStarters === 0 ? ("direct_swap" as const) : ("one_move" as const);
+    if (edit === null) return [];
     const moves = edit.items.map((move) => namedMove(names, move));
     return [
       {
         playerId: replacementPlayerId,
         name: player.name,
-        kind,
+        movedStarters: edit.movedStarters,
         moves,
         digest: editDigest(edit.items),
       },

@@ -27,6 +27,22 @@ describe("inverseEdit", () => {
       { playerId: 7, fromSlot: "BE", toSlot: "C" },
     ]);
   });
+
+  it("undoes two moves in reverse order, so each slot is free when its item applies", () => {
+    expect(
+      inverseEdit([
+        { playerId: 4, fromSlot: "F", toSlot: "BE" },
+        { playerId: 7, fromSlot: "C", toSlot: "F" },
+        { playerId: 9, fromSlot: "UTIL", toSlot: "C" },
+        { playerId: 20, fromSlot: "BE", toSlot: "UTIL" },
+      ])
+    ).toEqual([
+      { playerId: 20, fromSlot: "UTIL", toSlot: "BE" },
+      { playerId: 9, fromSlot: "C", toSlot: "UTIL" },
+      { playerId: 7, fromSlot: "F", toSlot: "C" },
+      { playerId: 4, fromSlot: "BE", toSlot: "F" },
+    ]);
+  });
 });
 
 describe("planProvingToken", () => {

@@ -34,6 +34,20 @@ describe("matchAppLineupWrites", () => {
     expect(ownOf([{ ...write, sentAt: minutes(-16) }])).toBe(null);
   });
 
+  it("finds a write that moved two other starters, its moves in another order", () => {
+    const items = [
+      starterOut,
+      { playerId: 33, fromSlot: "C", toSlot: "F/C" },
+      { playerId: 44, fromSlot: "UTIL", toSlot: "C" },
+      { playerId: 22, fromSlot: "BE", toSlot: "UTIL" },
+    ];
+    const observed = { ...edit, items };
+    const sent = { ...write, items: [items[2]!, items[0]!, items[3]!, items[1]!] };
+    expect(pairedWith(matchAppLineupWrites([observed], [sent]), observed)).toBe(sent);
+    const short = { ...write, items: items.slice(0, 3) };
+    expect(pairedWith(matchAppLineupWrites([observed], [short]), observed)).toBe(null);
+  });
+
   it("never takes another team's, another day's or other moves for it", () => {
     const otherSlot = [starterOut, { playerId: 22, fromSlot: "BE", toSlot: "UTIL" }];
     expect(ownOf([{ ...write, teamId: 5 }])).toBe(null);

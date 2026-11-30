@@ -41,13 +41,13 @@ import { getWebLogger } from "./logger";
 import { pacificCalendarDate } from "./pacific-time";
 
 export type OptionStatus = "ready_now" | "review_required" | "not_valid";
-export type OptionReason = "other_starters_move" | "suspension" | "no_valid_lineup" | "taken";
+export type OptionReason = "suspension" | "no_valid_lineup" | "taken";
 export type OptionWarning = "no_games_left" | "already_scored";
 
 export type BoardLineupSlot = { slot: string; playerId: number | null; name: string | null };
 
 // The lineup edit an option makes, each move named, in the order sent: the injured starter to the
-// bench, any other starter's move, then the replacement from the bench (Dec-D28, R22, R23).
+// bench, any other starters' moves, then the replacement from the bench (Dec-D28, R22, R23).
 export type BoardEditItem = { playerId: number; name: string; fromSlot: string; toSlot: string };
 export type BoardEdit = { items: BoardEditItem[]; movedStarters: number };
 
@@ -658,9 +658,8 @@ type OptionStanding = {
   takenFor: string | null;
 };
 
-// As Confirm routes it (`optionHoldFor`): a direct swap, a one-move rearrangement or an open
-// starting slot is Ready now; an edit moving two or more starters, or a suspended starter, goes to
-// the commissioner (D5, D9, Dec-D28). A player another request still in flight names, or one no
+// As Confirm routes it (`optionHoldFor`): a suspended starter goes to the commissioner (D5, D9);
+// any other swap is Ready now, however many other starters move. A player another request still in flight names, or one no
 // lineup fits, is Not valid (Dec-D30); execution re-checks anyway (X7).
 function statusOf(
   context: BoardContext,
@@ -673,10 +672,9 @@ function statusOf(
     return { status: "not_valid", reason: "taken", takenFor: holding.injuredName };
   }
   if (edit === null) return { status: "not_valid", reason: "no_valid_lineup", takenFor: null };
-  const hold = optionHoldFor({ edit, injuredDesignation: designation });
-  if (hold === null) return { status: "ready_now", reason: null, takenFor: null };
-  const reason = hold === "rearrangement" ? "other_starters_move" : "suspension";
-  return { status: "review_required", reason, takenFor: null };
+  const reason = optionHoldFor(designation);
+  const status = reason === null ? "ready_now" : "review_required";
+  return { status, reason, takenFor: null };
 }
 
 function namedEdit(context: BoardContext, edit: LineupEdit): BoardEdit {

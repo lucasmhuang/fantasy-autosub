@@ -31,7 +31,7 @@ describe("acceptedDesignationOf", () => {
 describe("checkPlanStillHolds", () => {
   const swap = { lineup: lineup([player(20, "sf")]), injuredPlayerId: 4, replacementPlayerId: 20 };
 
-  it("holds while the designation is the accepted one and an automatable edit fits", () => {
+  it("holds while the designation is the accepted one and an edit fits", () => {
     for (const designation of ["OUT", "SUSPENSION", "ACTIVE"]) {
       const check = checkPlanStillHolds({
         ...swap,
@@ -62,23 +62,37 @@ describe("checkPlanStillHolds", () => {
     expect(check).toEqual({ ok: false, detail: "designation_changed" });
   });
 
-  it("goes stale once no automatable edit fits: the replacement left the bench, or two would move", () => {
+  it("holds an edit that moves two other starters", () => {
+    const check = checkPlanStillHolds({
+      lineup: lineup([player(20, "pg")], { 8: player(8, "fc"), 10: player(10, "sf") }),
+      injuredPlayerId: 7,
+      replacementPlayerId: 20,
+      acceptedDesignation: "OUT",
+      currentDesignation: "OUT",
+    });
+
+    expect(check).toEqual({
+      ok: true,
+      edit: {
+        items: [
+          { playerId: 7, fromSlot: "C", toSlot: "BE" },
+          { playerId: 8, fromSlot: "F/C", toSlot: "C" },
+          { playerId: 9, fromSlot: "UTIL", toSlot: "F/C" },
+          { playerId: 20, fromSlot: "BE", toSlot: "UTIL" },
+        ],
+        movedStarters: 2,
+      },
+    });
+  });
+
+  it("goes stale once no edit fits: the replacement left the bench", () => {
     const designations = { acceptedDesignation: "OUT", currentDesignation: "OUT" };
     const replacementStarting = lineup([], { 6: player(20, "sf") });
-    const twoMoves = lineup([player(20, "pg")], { 8: player(8, "fc"), 10: player(10, "sf") });
 
     expect(checkPlanStillHolds({ ...swap, ...designations, lineup: replacementStarting })).toEqual({
       ok: false,
-      detail: "no_automatable_edit",
+      detail: "no_edit_fits",
     });
-    expect(
-      checkPlanStillHolds({
-        lineup: twoMoves,
-        injuredPlayerId: 7,
-        replacementPlayerId: 20,
-        ...designations,
-      })
-    ).toEqual({ ok: false, detail: "no_automatable_edit" });
   });
 });
 

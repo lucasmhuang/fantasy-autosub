@@ -6,8 +6,6 @@ import type { ReadyRoute } from "./board-copy";
 
 export type OptionNote = { kind: NoteKind; text: string };
 
-const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
-
 // "Keegan Murray" → "Murray"; a one-word name stays whole.
 export function surname(name: string): string {
   const [, ...rest] = name.trim().split(/\s+/);
@@ -18,9 +16,8 @@ function minusPoints(points: number): string {
   return `−${(Math.round(points * 10) / 10).toFixed(1)}`;
 }
 
-// What changes the outcome of picking him: the other starter a one-move rearrangement moves, the
-// open slot he takes, the starters a commissioner's rearrangement would move, why he isn't valid,
-// and points or games that won't count.
+// What changes the outcome of picking him: the other starters who move, the open slot he takes, why
+// he isn't valid, and points or games that won't count.
 export function optionNotes(option: BoardOption): OptionNote[] {
   return [
     ...routeNotes(option),
@@ -41,11 +38,6 @@ function routeNotes(option: BoardOption): OptionNote[] {
   const replacement = items.at(-1);
   if (injured === undefined || replacement === undefined) return [];
   const moves = items.slice(1, -1);
-  if (option.status === "review_required" && moves.length > 0) {
-    const named = moves.map((move) => `${surname(move.name)} to ${move.toSlot}`).join(", ");
-    const count = COUNT_WORDS[moves.length] ?? String(moves.length);
-    return [{ kind: "review", text: `${count} other starters would move: ${named}.` }];
-  }
   if (moves.length === 0) {
     if (replacement.toSlot === injured.fromSlot) return [];
     return [{ kind: "move", text: `Takes the open ${replacement.toSlot}.` }];

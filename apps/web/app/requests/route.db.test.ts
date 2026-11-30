@@ -272,6 +272,39 @@ describe("POST /requests", () => {
     expect(await db.select().from(emailOutbox)).toEqual([]);
   });
 
+  webDbTest(
+    "queues a swap that moves two other starters, keeping all four moves",
+    async ({ database }) => {
+      const { db } = database.connection;
+      // A center fits Lillard's G only once a UTIL forward moves to F and a guard there to G.
+      scripted("one-out-starter", withEligibleSlots(UTIL_GUARD, ["SF", "F", "UTIL", "BE", "IR"]));
+      const token = await signedInTeam1(db);
+      await writeLeagueSettings(db, {
+        executionMode: "auto",
+        writeAllowlist: [1],
+        updatedBy: await insertInventedUser(db),
+        now: new Date(),
+        shownUpdatedAt: null,
+      });
+
+      await confirm(token, await shownForm(EDEY));
+
+      expect(await db.select().from(subRequests)).toMatchObject([
+        { replacementPlayerId: EDEY, status: "queued", reviewReason: null },
+      ]);
+      expect(await db.select().from(emailOutbox)).toEqual([]);
+      const [snapshot] = await db.select().from(subRequestSnapshots);
+      expect(snapshot?.payload).toMatchObject({
+        plan: [
+          { playerId: LILLARD, fromSlot: "G", toSlot: "BE" },
+          { fromSlot: "F", toSlot: "G" },
+          { fromSlot: "UTIL", toSlot: "F" },
+          { playerId: EDEY, fromSlot: "BE", toSlot: "UTIL" },
+        ],
+      });
+    }
+  );
+
   webDbTest("records one request for five submissions of one Confirm", async ({ database }) => {
     const { db } = database.connection;
     scripted("one-out-starter");

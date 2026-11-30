@@ -284,7 +284,6 @@ async function recordSubmission<R>(
   const routed = routeRequest({
     kind: submission.filing.kind,
     teamId: submission.filing.teamId,
-    edit: evaluation.edit,
     injuredDesignation: designationFor(submission),
     period: {
       isPlayoffs: isPlayoffPeriod(submission.read.week.matchupPeriodId),
@@ -456,7 +455,7 @@ async function recordValid(
     expiresAt: WAITING.includes(routed.status) ? expiryFrom(submission.now) : null,
   });
   const recorded = await getWebDatabaseConnection().transaction(async (tx) => {
-    const email = await commissionerEmailFor(tx, submission, request, routed, evaluation.edit);
+    const email = await commissionerEmailFor(tx, submission, request, routed);
     return createRequest(tx, {
       request,
       snapshot: snapshotOf(submission, projection, evaluation.edit),
@@ -605,8 +604,7 @@ async function commissionerEmailFor(
   tx: DatabaseExecutor,
   submission: Submission,
   request: NewSubRequest,
-  routed: RoutedRequest,
-  edit: LineupEdit
+  routed: RoutedRequest
 ) {
   // None for a request that doesn't need the commissioner (a queued one), or one they filed.
   const needsCommissioner =
@@ -631,34 +629,16 @@ async function commissionerEmailFor(
     askedAt: request.requestMoment,
     askedBy: await findTeamManagerName(tx, request.teamId),
     amount: { tenths: request.projectedAdjustmentTenths ?? null, kind: "projected" },
-    situation: filingSituation(submission, request, routed, edit),
+    situation: filingSituation(submission.now, request, routed),
   });
   return { emailId: randomUUID(), ...email, createdAt: submission.now };
 }
 
-// Why a manager's filing needs the commissioner: approval, or one of the filing's own reasons,
-// a rearrangement naming the other starters its plan moves.
-function filingSituation(
-  submission: Submission,
-  request: NewSubRequest,
-  routed: RoutedRequest,
-  edit: LineupEdit
-): AlertSituation {
-  switch (routed.reviewReason) {
-    case null:
-      return { kind: "approval", expiresAt: request.expiresAt ?? expiryFrom(submission.now) };
-    case "rearrangement":
-      return {
-        kind: "review",
-        reason: "rearrangement",
-        moves: edit.items.slice(1, -1).map(({ playerId, toSlot }) => ({
-          name: rosteredPlayer(submission.read, playerId)?.name ?? `player ${playerId}`,
-          toSlot,
-        })),
-      };
-    default:
-      return { kind: "review", reason: routed.reviewReason };
-  }
+// Why a manager's filing needs the commissioner: approval, or one of the filing's own reasons.
+function filingSituation(now: Date, request: NewSubRequest, routed: RoutedRequest): AlertSituation {
+  return routed.reviewReason === null
+    ? { kind: "approval", expiresAt: request.expiresAt ?? expiryFrom(now) }
+    : { kind: "review", reason: routed.reviewReason };
 }
 
 // A repeated Confirm gives back what the first one recorded, refused or not (R11).

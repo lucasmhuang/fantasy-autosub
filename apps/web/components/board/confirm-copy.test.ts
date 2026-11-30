@@ -59,9 +59,10 @@ describe("confirmSubtitle", () => {
       "Ready once Sam approves · a straight swap into C"
     );
     expect(confirmSubtitle("off", DIRECT, "Sam")).toBe("Sam makes it · a straight swap into C");
-    expect(confirmSubtitle("review", TWO_MOVES, "Sam")).toBe(
-      "Sam decides · two other starters would move"
+    expect(confirmSubtitle("now", TWO_MOVES, "Sam")).toBe(
+      "Ready now · Bam Adebayo moves to C and Lauri Markkanen to F/C to make room"
     );
+    expect(confirmSubtitle("review", DIRECT, "Sam")).toBe("Sam decides · a straight swap into C");
   });
 });
 
@@ -91,8 +92,9 @@ describe("afterYouConfirm", () => {
     expect(afterYouConfirm({ ...base, route: "off", edit: DIRECT }, "Sam")).toBe(
       "Sam settles it by hand. Reid's points count from now."
     );
+    // Review is a suspension now, which runs once approved.
     expect(afterYouConfirm({ ...base, route: "review", edit: TWO_MOVES }, "Sam")).toBe(
-      "Sam settles it by hand. White's points count from now."
+      "Nothing changes on ESPN until Sam approves. White's points count from now either way."
     );
   });
 

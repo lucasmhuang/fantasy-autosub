@@ -36,7 +36,7 @@ export function SettingsForm(props: SettingsFormProps) {
             {
               value: "auto",
               label: "Auto",
-              description: "Requests that move at most one other starter run without you.",
+              description: "Requests run without you, except suspensions and playoff weeks.",
               checked: props.mode === "auto",
             },
           ]}

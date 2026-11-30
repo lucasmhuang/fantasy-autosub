@@ -50,7 +50,7 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   nextGame: null,
   startingDays: [],
   request: null,
-  options: [option(1), option(2, { status: "review_required", reason: "other_starters_move" })],
+  options: [option(1), option(2, { status: "review_required", reason: "suspension" })],
   hiddenOptionCount: 0,
   optionCounts: { readyNow: 1, review: 1, notValid: 0 },
   ...fields,

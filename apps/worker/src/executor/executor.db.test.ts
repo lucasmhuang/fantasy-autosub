@@ -8,12 +8,7 @@ import {
   releaseWriteLease,
   type WriteAttemptRecord,
 } from "@injurysub/db";
-import {
-  adjustmentReasonEntry,
-  computedLinesOf,
-  type LineupMove,
-  planLineupEdit,
-} from "@injurysub/domain";
+import { adjustmentReasonEntry, computedLinesOf, type LineupMove } from "@injurysub/domain";
 import { EspnError, type TeamDayRead, type TeamWeekRead } from "@injurysub/espn";
 import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 import { sweepWaitingRequests } from "../expiry";
@@ -36,6 +31,7 @@ import {
   LILLARD,
   lillardForEdey,
   minutesFrom,
+  needTwoMovesForEdey,
   now,
   outbox,
   postedPlayers,
@@ -331,7 +327,7 @@ describe("the executor's pass", () => {
 
       const { events, request } = await detailOf(setup, requestId);
       expect(request).toMatchObject({ status: "needs_review", reviewReason: "stale" });
-      expect(events.at(-1)?.payload).toEqual({ reason: "stale", detail: "no_automatable_edit" });
+      expect(events.at(-1)?.payload).toEqual({ reason: "stale", detail: "no_edit_fits" });
       expect(setup.fake.posts).toHaveLength(1);
     }
   );
@@ -1020,40 +1016,47 @@ describe("the lineup step", () => {
   );
 
   dbTest(
-    "sends nothing when the edit that fits now moves two other starters: it goes to review as stale",
+    "sends an edit that moves two other starters as one write of four items, and verifies all four",
     async ({ database }) => {
       const setup = await setUp(database.connection);
       setup.fake.setDesignation(LILLARD, "OUT");
+      // Confirmed as a one-move rearrangement; the lineup now takes two.
       const requestId = await insertQueued(setup, lillardForEdey, utilGuardMoves);
-      // Sharpe takes the UTIL guard's slot, so no UTIL starter can move to G: Edey fits only once
-      // two other starters move.
-      await setup.fake.write.applyLineup(
-        {
-          teamId: TEAM,
-          scoringPeriodId: 8,
-          moves: [
-            { playerId: UTIL_GUARD, fromSlot: "UTIL", toSlot: "BE" },
-            { playerId: SHARPE, fromSlot: "BE", toSlot: "UTIL" },
-          ],
-        },
-        { allowlist: new Set([TEAM]), beforeSend: async () => {} }
-      );
-      const { team } = await setup.fake.read.getLineup(TEAM);
-      const fits = planLineupEdit({
-        lineup: team,
-        injuredPlayerId: LILLARD,
-        replacementPlayerId: EDEY,
-      });
-      expect(fits?.movedStarters).toBe(2);
+      const moves = await needTwoMovesForEdey(setup);
 
-      expect(await runExecutorPass(sendingContextFor(setup))).toEqual({
-        kind: "sent_to_review",
-        reason: "stale",
-      });
-      expect(setup.fake.posts).toHaveLength(1);
-      expect((await detailOf(setup, requestId)).request.lineupState).toBe("pending");
+      expect(await runExecutorPass(sendingContextFor(setup))).toMatchObject({ kind: "completed" });
+
+      const players = moves.map((move) => move.playerId);
+      expect(setup.fake.posts).toHaveLength(2);
+      expect(postedPlayers(setup, 1)).toEqual(players);
+      const slots = moves.map((move) => move.toSlot);
+      expect(await slotsOn(setup, 8, ...players)).toEqual(slots);
+      expect(await slotsOn(setup, 13, ...players)).toEqual(slots);
+      const claim = (await detailOf(setup, requestId)).events.find(
+        (event) => event.eventType === "claimed"
+      );
+      expect(claim?.payload).toMatchObject({ items: moves, confirmedItems: utilGuardMoves });
     }
   );
+
+  for (const skipped of [0, 1, 2, 3]) {
+    dbTest(
+      `sends a two-move edit to the commissioner as ambiguous when its move ${skipped + 1} didn't apply`,
+      async ({ database }) => {
+        const setup = await setUp(database.connection);
+        setup.fake.setDesignation(LILLARD, "OUT");
+        const requestId = await insertQueued(setup, lillardForEdey, utilGuardMoves);
+        await needTwoMovesForEdey(setup);
+        setup.fake.skipLineupItems([skipped]);
+
+        expect(await runExecutorPass(sendingContextFor(setup))).toEqual({
+          kind: "sent_to_review",
+          reason: "ambiguous",
+        });
+        expect((await detailOf(setup, requestId)).request.lineupState).toBe("ambiguous");
+      }
+    );
+  }
 });
 
 const RULES_MISMATCH = {
@@ -1618,6 +1621,30 @@ describe("recovery", () => {
       expect(setup.fake.posts).toHaveLength(1);
     }
   );
+
+  for (const [skipped, outcome] of [
+    [[], { kind: "completed" }],
+    [[2], { kind: "sent_to_review", reason: "ambiguous" }],
+  ] as const) {
+    dbTest(
+      `finds a two-move edit sent before its answer was recorded, ${skipped.length === 0 ? "whole" : "in part"}`,
+      async ({ database }) => {
+        const setup = await setUp(database.connection);
+        setup.fake.setDesignation(LILLARD, "OUT");
+        const requestId = await insertQueued(setup, lillardForEdey, utilGuardMoves);
+        const moves = await needTwoMovesForEdey(setup);
+        const { edit } = await claimedAndStopped(setup, requestId);
+        expect(edit.items).toEqual(moves);
+        setup.fake.skipLineupItems(skipped);
+        await sendThenStop(setup, { requestId, kind: "lineup" }, (write, guard) =>
+          write.applyLineup({ teamId: TEAM, scoringPeriodId: 8, moves }, guard)
+        );
+
+        expect(await runExecutorPass(sendingContextFor(setup))).toMatchObject(outcome);
+        expect(setup.fake.posts.filter((post) => post.kind === "lineup")).toHaveLength(2);
+      }
+    );
+  }
 
   dbTest(
     "puts a request claimed with nothing sent back in line for a fresh preflight",

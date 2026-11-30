@@ -65,23 +65,23 @@ describe("optionNotes", () => {
     ).toEqual([{ kind: "move", text: "Takes the open UTIL." }]);
   });
 
-  it("names the starters a commissioner's rearrangement would move", () => {
-    const notes = optionNotes(
-      option({
-        status: "review_required",
-        reason: "other_starters_move",
-        edit: edit([
-          ["Joel Embiid", "C", "BE"],
-          ["Lauri Markkanen", "F", "F/C"],
-          ["Bam Adebayo", "F/C", "C"],
-          ["Coby White", "BE", "F"],
-        ]),
-      })
-    );
-
-    expect(notes).toEqual([
-      { kind: "review", text: "Two other starters would move: Markkanen to F/C, Adebayo to C." },
+  it("names both starters who move, whoever decides", () => {
+    const twoMoves = edit([
+      ["Joel Embiid", "C", "BE"],
+      ["Bam Adebayo", "F/C", "C"],
+      ["Lauri Markkanen", "F", "F/C"],
+      ["Coby White", "BE", "F"],
     ]);
+    const notes = [
+      {
+        kind: "move",
+        text: "Bam Adebayo moves to C; Lauri Markkanen moves to F/C; White takes F.",
+      },
+    ];
+
+    expect(optionNotes(option({ edit: twoMoves }))).toEqual(notes);
+    const suspended = { status: "review_required", reason: "suspension" } as const;
+    expect(optionNotes(option({ ...suspended, edit: twoMoves }))).toEqual(notes);
   });
 
   it("says why an option isn't valid, and warns about points and games that won't count", () => {

@@ -31,10 +31,3 @@ export function planLineupEdit(input: {
   const items = lineupMovesFor({ playerId: input.injuredPlayerId, slot: injured.slot }, option);
   return { items, movedStarters: option.moves.length };
 }
-
-// What the app sends on its own: a direct swap, a replacement taking an open starting slot, or a
-// one-move rearrangement (Dec-D28, Dec-D29a). An edit moving two or more starters goes to the
-// commissioner.
-export function isAutomatableEdit(edit: LineupEdit): boolean {
-  return edit.movedStarters <= 1;
-}
