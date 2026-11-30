@@ -60,6 +60,26 @@ describe("classifyReplacementOptions", () => {
     ]);
   });
 
+  it("lists two moves so each slot is empty when its player arrives, C listed first as ESPN does", () => {
+    // A guard fits for an injured forward only if the center moves to F and a UTIL center to C
+    // (2026-10-27's recording). Listed by slot, the UTIL center would reach C before it empties.
+    const listed = lineup([player(20, "pg")], { 7: player(7, "fc"), 9: player(9, "c") });
+    const center = listed.starters.filter(({ slot }) => slot === "C");
+    const others = listed.starters.filter(({ slot }) => slot !== "C");
+
+    const options = optionsFor({ ...listed, starters: [...center, ...others] }, 4);
+
+    expect(options).toMatchObject([
+      {
+        kind: "rearrangement",
+        moves: [
+          { playerId: 7, fromSlot: "C", toSlot: "F" },
+          { playerId: 9, fromSlot: "UTIL", toSlot: "C" },
+        ],
+      },
+    ]);
+  });
+
   it("refuses guards for an injured center when no starter who can play C can move", () => {
     // With a forward in place of the UTIL center (10), no starter can play C.
     const options = optionsFor(

@@ -22,6 +22,9 @@ export type ReplacementOption =
 // An option that puts the replacement in the lineup.
 export type PlaceableOption = Exclude<ReplacementOption, { kind: "invalid" }>;
 
+// Who holds each slot once a replacement is in, and the starters who moved to make room for him.
+type Placement = { occupants: (LineupPlayerRef | null)[]; moves: LineupMove[] };
+
 // One step of a placement: the player taking a slot, and the slot he leaves (null: the bench).
 type ChainStep = { player: LineupPlayerRef; fromIndex: number | null };
 
@@ -70,8 +73,8 @@ function optionFor(
   return {
     playerId,
     kind: "rearrangement",
-    moves: movesBetween(starters, occupants, placed, candidate),
-    lineup: startingSlots(starters, placed),
+    moves: placed.moves,
+    lineup: startingSlots(starters, placed.occupants),
   };
 }
 
@@ -93,12 +96,12 @@ function canFill(player: LineupPlayerRef, slot: string): boolean {
 }
 
 // Breadth-first from the candidate: each slot he can fill is either open (done) or held by a
-// starter who must then move on. Returns the new occupants, or null if no path reaches an open slot.
+// starter who must then move on. Null if no path reaches an open slot.
 function placeWithFewestMoves(
   starters: readonly ClassifiableSlot[],
   occupants: (LineupPlayerRef | null)[],
   candidate: LineupPlayerRef
-): (LineupPlayerRef | null)[] | null {
+): Placement | null {
   const cameFrom = new Map<number, ChainStep>();
   const queue: ChainStep[] = [{ player: candidate, fromIndex: null }];
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
@@ -106,7 +109,9 @@ function placeWithFewestMoves(
       if (cameFrom.has(index) || !canFill(next.player, slot)) continue;
       cameFrom.set(index, next);
       const holder = occupants[index];
-      if (holder === null || holder === undefined) return followChain(occupants, cameFrom, index);
+      if (holder === null || holder === undefined) {
+        return followChain(starters, occupants, cameFrom, index);
+      }
       queue.push({ player: holder, fromIndex: index });
     }
   }
@@ -114,38 +119,29 @@ function placeWithFewestMoves(
 }
 
 // Walks back from the open slot: each step's player takes the slot, leaving the one he came from
-// to the step before, until the candidate (who came from the bench).
+// to the step before, until the candidate (who came from the bench). The moves are in that order,
+// so each player's slot is empty by the time he moves to it.
 function followChain(
+  starters: readonly ClassifiableSlot[],
   occupants: (LineupPlayerRef | null)[],
   cameFrom: Map<number, ChainStep>,
   openIndex: number
-): (LineupPlayerRef | null)[] {
+): Placement {
   const placed = [...occupants];
+  const moves: LineupMove[] = [];
   for (let index: number | null = openIndex; index !== null; ) {
-    const step: ChainStep = cameFrom.get(index)!;
-    placed[index] = step.player;
-    index = step.fromIndex;
-  }
-  return placed;
-}
-
-function movesBetween(
-  starters: readonly ClassifiableSlot[],
-  before: (LineupPlayerRef | null)[],
-  after: (LineupPlayerRef | null)[],
-  candidate: LineupPlayerRef
-): LineupMove[] {
-  return after.flatMap((player, toIndex) => {
-    if (player === null || player === candidate || player === before[toIndex]) return [];
-    const fromIndex = before.indexOf(player);
-    return [
-      {
+    const { player, fromIndex }: ChainStep = cameFrom.get(index)!;
+    placed[index] = player;
+    if (fromIndex !== null) {
+      moves.push({
         playerId: player.playerId,
         fromSlot: starters[fromIndex]!.slot,
-        toSlot: starters[toIndex]!.slot,
-      },
-    ];
-  });
+        toSlot: starters[index]!.slot,
+      });
+    }
+    index = fromIndex;
+  }
+  return { occupants: placed, moves };
 }
 
 function startingSlots(
