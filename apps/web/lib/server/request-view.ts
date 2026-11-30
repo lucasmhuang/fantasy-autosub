@@ -31,7 +31,7 @@ import {
 import { z } from "zod";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
-import { lastSentEdit, requestMoves } from "./request-moves";
+import { lastLineupClaim, lastSentEdit, requestMoves } from "./request-moves";
 
 export type HistoryEntry = {
   requestId: string;
@@ -374,7 +374,7 @@ function trackerOf(events: RequestDetail["events"]): TrackerTimes {
   const last = (type: RequestEventType) =>
     events.findLast((event) => event.eventType === type)?.createdAt ?? null;
   return {
-    checkedAt: last("preflight_passed"),
+    checkedAt: lastLineupClaim(events)?.createdAt ?? null,
     lineupSentAt: last("lineup_sent"),
     lineupVerifiedAt: last("lineup_verified"),
     adjustmentSentAt: last("adjustment_sent"),

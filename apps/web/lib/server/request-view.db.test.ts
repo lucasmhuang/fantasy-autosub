@@ -507,20 +507,27 @@ describe("loadRequestView: what the redesigned request page shows", () => {
   webDbTest("gives the tracker's times from the request's own events", async ({ database }) => {
     const { db } = database.connection;
     const requestId = await insertInventedRequest(db, { status: "executing", reviewReason: null });
-    for (const [type, minute] of [
-      ["preflight_passed", 2],
-      ["lineup_sent", 3],
-      ["lineup_verified", 4],
-      ["adjustment_sent", 5],
+    const items: LineupMove[] = [
+      { playerId: 6606, fromSlot: "G", toSlot: "BE" },
+      { playerId: 5144091, fromSlot: "BE", toSlot: "G" },
+    ];
+    // The worker's claim is recorded once its checks pass; a held adjustment's later one, which
+    // carries no edit, isn't a check of the swap.
+    for (const [type, minute, payload] of [
+      ["claimed", 2, claimedEditRecord({ items, movedStarters: 0 }, items)],
+      ["lineup_sent", 3, {}],
+      ["lineup_verified", 4, {}],
+      ["claimed", 5, { resumeAt: "adjustment" }],
+      ["adjustment_sent", 6, {}],
     ] as const) {
-      await appendEvent(db, requestId, event(type, minute));
+      await appendEvent(db, requestId, { ...event(type, minute), payload });
     }
 
     expect(found(await loadRequestView({ teamId: 1, requestId })).tracker).toEqual({
       checkedAt: at(2),
       lineupSentAt: at(3),
       lineupVerifiedAt: at(4),
-      adjustmentSentAt: at(5),
+      adjustmentSentAt: at(6),
       adjustmentVerifiedAt: null,
       completedAt: null,
     });
