@@ -49,6 +49,7 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
   notStarted: false,
   adjustmentNotSent: false,
   sentEdit: null,
+  moves: null,
   tracker: NO_TIMES,
   ahead: null,
   alertEmail: { state: "unknown" },
@@ -189,6 +190,37 @@ describe("RequestPageView", () => {
     expect(textOf(html)).toContain("Fears at G, Lillard on the bench");
     expect(textOf(html)).toContain("Final");
     expect(elementsWithClass(html, "foil", "is-unlit")).toEqual([]);
+  });
+
+  // The replacement doesn't always take the injured starter's slot.
+  it("names the slot he landed in and the starters who moved, done or rehearsed", () => {
+    const moves = [
+      { playerId: 6606, name: "Damian Lillard", fromSlot: "G", toSlot: "BE" },
+      { playerId: 1, name: "Brandon Miller", fromSlot: "F", toSlot: "G" },
+      { playerId: 2, name: "Lauri Markkanen", fromSlot: "UTIL", toSlot: "F" },
+      { playerId: 5144091, name: "Jeremiah Fears", fromSlot: "BE", toSlot: "UTIL" },
+    ];
+    const settled = { canWithdraw: false, moves };
+    const done = textOf(render(view({ status: "completed" }, settled)));
+    const rehearsed = textOf(render(view({ status: "completed", rehearsal: true }, settled)));
+
+    expect(done).toContain("Fears at UTIL, Miller at G, Markkanen at F, Lillard on the bench");
+    expect(rehearsed).toContain(
+      "Fears BN → UTIL, Miller F → G, Markkanen UTIL → F, Lillard G → BN"
+    );
+    expect(done).toContain("Fears · UTIL");
+  });
+
+  it("lists the starters who would move while it waits, the replacement at his own slot", () => {
+    const moves = [
+      { playerId: 6606, name: "Damian Lillard", fromSlot: "G", toSlot: "BE" },
+      { playerId: 1, name: "Brandon Miller", fromSlot: "UTIL", toSlot: "G" },
+      { playerId: 5144091, name: "Jeremiah Fears", fromSlot: "BE", toSlot: "UTIL" },
+    ];
+    const text = textOf(render(view({ status: "awaiting_approval" }, { moves })));
+
+    expect(text).toMatch(/UTILJeremiah FearsWill come off the bench\./);
+    expect(text).toMatch(/GBrandon MillerWill move from UTIL\./);
   });
 
   it("never says Done on a rehearsal, showing what it would have sent", () => {

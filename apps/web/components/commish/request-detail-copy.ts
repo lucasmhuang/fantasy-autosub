@@ -226,7 +226,7 @@ function settledStatus(view: Found, reading: Reading): DetailStatusWords {
 function doneSentence(view: Found): string {
   const { request } = view;
   const amount = requestAmountTenths(request);
-  const swap = `${surname(request.replacementName)} at ${request.injuredSlot}`;
+  const swap = `${surname(request.replacementName)} at ${view.landingSlot}`;
   if (amount === null || amount === 0) return `${swap}; no adjustment.`;
   return `${swap}; ${signedPoints(amount)} on ${teamOf(view)}, week ${request.matchupPeriodId}.`;
 }

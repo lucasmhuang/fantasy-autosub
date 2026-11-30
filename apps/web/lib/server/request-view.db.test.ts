@@ -422,7 +422,15 @@ describe("loadRequestView", () => {
 
       const after = await loadRequestView({ teamId: 1, requestId });
 
-      expect(before).toMatchObject({ status: "found", sentEdit: null });
+      expect(before).toMatchObject({
+        status: "found",
+        sentEdit: null,
+        moves: [
+          { playerId: 6606, fromSlot: "G", toSlot: "BE" },
+          { playerId: 4278562, name: utilForward?.player?.name, toSlot: "G" },
+          { playerId: 4600663, name: "Zach Edey", toSlot: "UTIL" },
+        ],
+      });
       expect(after).toMatchObject({
         status: "found",
         sentEdit: {

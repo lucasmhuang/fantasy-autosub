@@ -33,6 +33,7 @@ const view = (status: FoundRequestView["request"]["status"]): FoundRequestView =
   notStarted: false,
   adjustmentNotSent: false,
   sentEdit: null,
+  moves: null,
   tracker: {
     checkedAt: null,
     lineupSentAt: null,

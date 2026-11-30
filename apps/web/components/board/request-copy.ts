@@ -168,25 +168,35 @@ function settled(view: Found, reading: Reading, going: string): StatusPanelWords
   }
 }
 
-// The lineup change sent differs from the one confirmed: the other starter who moved, named
-// against the one confirmed (FS-REQUEST-17); without names where either moved none.
+// "Markkanen moved to UTIL and Adebayo to F".
+function movedWords(moves: SentEditMove[], verb: string): string {
+  const words = moves.map(
+    ({ name, toSlot }, index) => `${surname(name)} ${index === 0 ? verb : "to"} ${toSlot}`
+  );
+  return [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ");
+}
+
+// The lineup change sent differs from the one confirmed: the other starters who moved, named
+// against the ones confirmed (FS-REQUEST-17).
 export function changedLineupSentence(view: Found): string | null {
   const edit = view.sentEdit;
   if (edit === null || !edit.differsFromConfirmed) return null;
   const { injuredPlayerId, replacementPlayerId } = view.request;
-  const otherMover = (moves: SentEditMove[] | null) => {
-    const others = (moves ?? []).filter(
+  const othersIn = (moves: SentEditMove[] | null) =>
+    (moves ?? []).filter(
       ({ playerId }) => playerId !== injuredPlayerId && playerId !== replacementPlayerId
     );
-    return others.length === 1 ? others[0] : undefined;
-  };
-  const sent = otherMover(edit.items);
-  const confirmed = otherMover(edit.confirmed);
-  const what =
-    sent === undefined || confirmed === undefined
-      ? "the lineup change sent differs from the one you confirmed"
-      : `${surname(sent.name)} moved to ${sent.toSlot} instead of ${surname(confirmed.name)} to ${confirmed.toSlot}`;
+  const what = whatMoved(othersIn(edit.items), othersIn(edit.confirmed));
   return `Your ESPN lineup changed while this waited, so ${what}. Your score is the same.`;
+}
+
+function whatMoved(sent: SentEditMove[], confirmed: SentEditMove[]): string {
+  if (sent.length > 0 && confirmed.length > 0) {
+    return `${movedWords(sent, "moved to")} instead of ${movedWords(confirmed, "to")}`;
+  }
+  if (sent.length > 0) return `${movedWords(sent, "moved to")} too`;
+  if (confirmed.length > 0) return "no other starter moved";
+  return "the lineup change sent differs from the one you confirmed";
 }
 
 // "Reversed Thu 11:05 AM PT; your ESPN lineup wasn't changed back.", the time from the request's

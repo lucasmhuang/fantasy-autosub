@@ -51,6 +51,7 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
   notStarted: false,
   adjustmentNotSent: false,
   sentEdit: null,
+  moves: null,
   tracker: NO_TIMES,
   ahead: null,
   alertEmail: { state: "unknown" },
@@ -251,16 +252,33 @@ describe("changedLineupSentence", () => {
     );
   });
 
-  it("says so without names when one side moved no other starter", () => {
-    const sentEdit = {
-      items: [...swap, move(1, "Lauri Markkanen", "F", "UTIL")],
-      differsFromConfirmed: true,
-      confirmed: swap,
-    };
+  it("names every starter who moved, however many moved in the one confirmed", () => {
+    const moved = [move(1, "Lauri Markkanen", "F", "UTIL"), move(2, "Bam Adebayo", "C", "F")];
+    const sentenceFor = (items: typeof moved, confirmed: typeof moved) =>
+      changedLineupSentence(
+        view(
+          {},
+          {
+            sentEdit: {
+              items: [...swap, ...items],
+              differsFromConfirmed: true,
+              confirmed: [...swap, ...confirmed],
+            },
+          }
+        )
+      );
 
-    expect(changedLineupSentence(view({}, { sentEdit }))).toBe(
-      "Your ESPN lineup changed while this waited, so the lineup change sent differs from the one you confirmed. Your score is the same."
+    expect(sentenceFor(moved, [])).toContain(
+      "so Markkanen moved to UTIL and Adebayo to F too. Your score"
     );
+    expect(sentenceFor(moved, [move(3, "Coby White", "G", "UTIL")])).toContain(
+      "so Markkanen moved to UTIL and Adebayo to F instead of White to UTIL."
+    );
+    expect(sentenceFor([], moved)).toContain("so no other starter moved.");
+    expect(sentenceFor([], [])).toContain("differs from the one you confirmed.");
+  });
+
+  it("says nothing when the edit sent is the one confirmed", () => {
     expect(
       changedLineupSentence(
         view({}, { sentEdit: { items: swap, differsFromConfirmed: false, confirmed: null } })

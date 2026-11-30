@@ -15,7 +15,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { faceImageProps } from "../../lib/server/images";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
-import type { RequestView } from "../../lib/server/request-view";
+import type { RequestView, SentEditMove } from "../../lib/server/request-view";
 import { commissionerWord, signedPoints } from "./board-copy";
 import { adjustmentKind } from "./confirm-copy";
 import { arrivalMotion } from "./live-request-state";
@@ -147,26 +147,42 @@ function headerLine(view: Found, reading: Reading): string {
   return `${asked} · ${request.injuredSlot} slot · week ${request.matchupPeriodId}${day}`;
 }
 
+// The slot the replacement takes, which a rearrangement makes another than the starter's, and the
+// other starters who move.
+function landingSlot(view: Found): string {
+  return view.moves?.at(-1)?.toSlot ?? view.request.injuredSlot;
+}
+
+function otherMoves(view: Found): SentEditMove[] {
+  return view.moves?.slice(1, -1) ?? [];
+}
+
 // The card stage while it's in line, running or done; two lines once it waits or stopped (E6).
 function SwapTop({ view }: { view: Found }) {
   const { request } = view;
   const waiting = !MOVING.includes(request.status) && request.status !== "completed";
   if (waiting) {
-    const [coming, going] = STOPPED.includes(request.status)
-      ? ["Would come off the bench.", "Would go to the bench."]
+    const [coming, going, moving] = STOPPED.includes(request.status)
+      ? ["Would come off the bench.", "Would go to the bench.", "Would move"]
       : request.status === "reversed"
-        ? ["Came off the bench.", "Went to the bench."]
-        : ["Will come off the bench.", "Will go to the bench."];
+        ? ["Came off the bench.", "Went to the bench.", "Moved"]
+        : ["Will come off the bench.", "Will go to the bench.", "Will move"];
     return (
       <LineupChanges
         title="The swap asked for"
         changes={[
           {
-            slot: request.injuredSlot,
+            slot: landingSlot(view),
             name: request.replacementName,
             text: coming,
             face: faceImageProps(String(request.replacementPlayerId), 54),
           },
+          ...otherMoves(view).map((move) => ({
+            slot: move.toSlot,
+            name: move.name,
+            text: `${moving} from ${move.fromSlot}.`,
+            face: faceImageProps(String(move.playerId), 54),
+          })),
           {
             slot: "BN",
             bench: true,
@@ -186,7 +202,7 @@ function SwapTop({ view }: { view: Found }) {
       incoming={{
         name: request.replacementName,
         surname: surname(request.replacementName),
-        slot: request.injuredSlot,
+        slot: landingSlot(view),
         average: "",
         face: faceImageProps(String(request.replacementPlayerId), 170, { eager: true }),
       }}
@@ -268,12 +284,13 @@ function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
   if (request.status !== "completed") return null;
   const coming = surname(request.replacementName);
   const going = surname(request.injuredName);
+  const moved = otherMoves(view);
   const amount = signedPoints(request.adjustmentTenths);
   if (request.rehearsal) {
     const lines: ReadBackLine[] = [
       {
         kind: "pending",
-        text: `Lineup: ${coming} BN → ${request.injuredSlot}, ${going} ${request.injuredSlot} → BN`,
+        text: `Lineup: ${coming} BN → ${landingSlot(view)}, ${moved.map((move) => `${surname(move.name)} ${move.fromSlot} → ${move.toSlot}, `).join("")}${going} ${request.injuredSlot} → BN`,
         when: "Not sent",
       },
     ];
@@ -286,7 +303,10 @@ function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
   const lines: ReadBackLine[] = [
     {
       kind: "ok",
-      text: `${coming} at ${request.injuredSlot}, ${going} on the bench`,
+      text: `${[
+        `${coming} at ${landingSlot(view)}`,
+        ...moved.map((move) => `${surname(move.name)} at ${move.toSlot}`),
+      ].join(", ")}, ${going} on the bench`,
       when: on(tracker.lineupVerifiedAt),
     },
   ];

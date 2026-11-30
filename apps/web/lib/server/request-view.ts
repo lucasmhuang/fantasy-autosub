@@ -26,12 +26,12 @@ import {
   type ReviewReason,
   requestAmountTenths,
   type SubRequestStatus,
-  sentEditOf,
   transition,
 } from "@injurysub/domain";
 import { z } from "zod";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
+import { lastSentEdit, requestMoves } from "./request-moves";
 
 export type HistoryEntry = {
   requestId: string;
@@ -93,6 +93,8 @@ export type RequestView =
       // The lineup edit sent to ESPN, once claimed, and whether it differs from the one confirmed
       // (Dec-D29b, X24).
       sentEdit: SentEdit | null;
+      // The lineup change it makes, the replacement last; null when none was recorded.
+      moves: SentEditMove[] | null;
       // When each step of the run happened, from the request's events (the tracker).
       tracker: TrackerTimes;
       // In line behind the team's own earlier request (named), or another team's (never named).
@@ -279,6 +281,7 @@ function viewOf(
     delayed: espnBlockFor(request.status, access) !== null,
     ...whileWorkerDown(request, workerDown),
     sentEdit: sentEditView(request, snapshots, events),
+    moves: namedMoves(request, snapshots, requestMoves({ request, snapshots, events })),
     tracker: trackerOf(events),
     ahead: null,
     alertEmail: { state: "unknown" },
@@ -429,21 +432,28 @@ function sentEditView(
   snapshots: RequestDetail["snapshots"],
   events: RequestDetail["events"]
 ): SentEdit | null {
-  const sent = sentEditOf(events.findLast((event) => event.eventType === "claimed")?.payload);
+  const sent = lastSentEdit(events);
   if (sent === null) return null;
-  const names = namesIn(request, snapshots);
-  const named = (moves: LineupMove[]): SentEditMove[] =>
-    moves.map(({ playerId, fromSlot, toSlot }) => ({
-      playerId,
-      name: names.get(playerId) ?? `player ${playerId}`,
-      fromSlot,
-      toSlot,
-    }));
   return {
-    items: named(sent.items),
+    items: namedMoves(request, snapshots, sent.items) ?? [],
     differsFromConfirmed: sent.confirmedItems !== null,
-    confirmed: sent.confirmedItems === null ? null : named(sent.confirmedItems),
+    confirmed: namedMoves(request, snapshots, sent.confirmedItems),
   };
+}
+
+function namedMoves(
+  request: SubRequestRecord,
+  snapshots: RequestDetail["snapshots"],
+  moves: LineupMove[] | null
+): SentEditMove[] | null {
+  if (moves === null) return null;
+  const names = namesIn(request, snapshots);
+  return moves.map(({ playerId, fromSlot, toSlot }) => ({
+    playerId,
+    name: names.get(playerId) ?? `player ${playerId}`,
+    fromSlot,
+    toSlot,
+  }));
 }
 
 // Each player's name, from the request and the lineups its snapshots kept.

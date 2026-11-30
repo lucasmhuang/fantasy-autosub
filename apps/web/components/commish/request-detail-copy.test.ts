@@ -57,6 +57,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     alertEmail: { state: "unknown" },
     reversal: null,
     sends: null,
+    landingSlot: "C",
     ...rest,
   };
 }
@@ -191,6 +192,9 @@ describe("detailStatus", () => {
       detailStatus(view({ status: "withdrawn" }), { ...reading, ownTeam: true }).sentence
     ).toBe("By you.");
     expect(detailStatus(view({ status: "refused" }), reading).sentence).toBe("At filing.");
+    expect(
+      detailStatus(view({ status: "completed" }, { landingSlot: "F/C" }), reading).sentence
+    ).toContain("Valančiūnas at F/C");
     expect(detailStatus(view({ status: "completed_manually" }), reading)).toMatchObject({
       word: "Settled by hand",
       sentence: "",
