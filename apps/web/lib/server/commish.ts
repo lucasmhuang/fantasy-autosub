@@ -41,7 +41,7 @@ import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
 import { type ReviewFacts, reviewFactsOf } from "./queue";
 import { requestMoves } from "./request-moves";
-import { type BreakdownLine, breakdownOf, REQUEST_ID } from "./request-view";
+import { type BreakdownLine, breakdownOf, namedMoves, REQUEST_ID } from "./request-view";
 import type { Attestation } from "./requests";
 
 export type ManualSteps =
@@ -95,8 +95,8 @@ export type RequestDetailView =
       breakdown: BreakdownLine[];
       events: { eventType: string; actorType: string; createdAt: Date; payload: unknown }[];
       snapshots: { phase: RequestSnapshotPhase; espnDay: number; takenAt: Date }[];
-      // The slot the replacement takes, which a rearrangement makes another than the starter's.
-      landingSlot: string;
+      // The lineup change it makes, the replacement last; null when none was recorded.
+      moves: NamedMove[] | null;
       instructions: ManualSteps;
       adjustment: AdjustmentFigures;
       filing: OnBehalfFiling | null;
@@ -191,7 +191,7 @@ export async function loadRequestDetail(input: { requestId: string }): Promise<R
       payload,
     })),
     snapshots: snapshots.map(({ phase, espnDay, takenAt }) => ({ phase, espnDay, takenAt })),
-    landingSlot: requestMoves(detail)?.at(-1)?.toSlot ?? request.injuredSlot,
+    moves: namedMoves(request, snapshots, requestMoves(detail)),
     instructions: manualStepsFor(
       detail,
       NEEDS_THE_COMMISSIONER.includes(request.status) ? read : null,

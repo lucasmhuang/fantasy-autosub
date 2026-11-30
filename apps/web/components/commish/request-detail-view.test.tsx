@@ -50,7 +50,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     names: { team: "Stretch Fours", manager: "Marcus Invented" },
     alertEmail: { state: "unknown" },
     reversal: null,
-    landingSlot: "C",
+    moves: null,
     sends: {
       moves: [
         { playerId: 5144091, name: "Jeremiah Fears", fromSlot: "BE", toSlot: "G" },

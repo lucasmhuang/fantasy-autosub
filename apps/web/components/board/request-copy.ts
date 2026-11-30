@@ -190,12 +190,20 @@ export function changedLineupSentence(view: Found): string | null {
   return `Your ESPN lineup changed while this waited, so ${what}. Your score is the same.`;
 }
 
+// Only what differs: a starter who makes the same move in both isn't named.
 function whatMoved(sent: SentEditMove[], confirmed: SentEditMove[]): string {
-  if (sent.length > 0 && confirmed.length > 0) {
-    return `${movedWords(sent, "moved to")} instead of ${movedWords(confirmed, "to")}`;
+  const notIn = (others: SentEditMove[]) => (move: SentEditMove) =>
+    !others.some((other) => other.playerId === move.playerId && other.toSlot === move.toSlot);
+  const only = { sent: sent.filter(notIn(confirmed)), confirmed: confirmed.filter(notIn(sent)) };
+  if (only.sent.length > 0 && only.confirmed.length > 0) {
+    return `${movedWords(only.sent, "moved to")} instead of ${movedWords(only.confirmed, "to")}`;
   }
-  if (sent.length > 0) return `${movedWords(sent, "moved to")} too`;
-  if (confirmed.length > 0) return "no other starter moved";
+  if (only.sent.length > 0) return `${movedWords(only.sent, "moved to")} too`;
+  if (only.confirmed.length > 0) {
+    return sent.length === 0
+      ? "no other starter moved"
+      : movedWords(only.confirmed, "didn't move to");
+  }
   return "the lineup change sent differs from the one you confirmed";
 }
 

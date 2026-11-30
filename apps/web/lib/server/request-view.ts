@@ -90,8 +90,8 @@ export type RequestView =
       // In line at its adjustment while the worker is down: the swap is on ESPN, the adjustment
       // isn't (O13).
       adjustmentNotSent: boolean;
-      // The lineup edit sent to ESPN, once claimed, and whether it differs from the one confirmed
-      // (Dec-D29b, X24).
+      // The lineup edit sent to ESPN, unless it refused it or took only part, and whether it differs
+      // from the one confirmed (Dec-D29b, X24).
       sentEdit: SentEdit | null;
       // The lineup change it makes, the replacement last; null when none was recorded.
       moves: SentEditMove[] | null;
@@ -432,7 +432,8 @@ function sentEditView(
   snapshots: RequestDetail["snapshots"],
   events: RequestDetail["events"]
 ): SentEdit | null {
-  const sent = lastSentEdit(events);
+  const taken = request.lineupState === "sent" || request.lineupState === "verified";
+  const sent = taken && !request.isRehearsal ? lastSentEdit(events) : null;
   if (sent === null) return null;
   return {
     items: namedMoves(request, snapshots, sent.items) ?? [],
@@ -441,7 +442,7 @@ function sentEditView(
   };
 }
 
-function namedMoves(
+export function namedMoves(
   request: SubRequestRecord,
   snapshots: RequestDetail["snapshots"],
   moves: LineupMove[] | null

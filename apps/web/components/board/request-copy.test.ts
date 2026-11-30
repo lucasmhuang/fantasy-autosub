@@ -274,6 +274,12 @@ describe("changedLineupSentence", () => {
     expect(sentenceFor(moved, [move(3, "Coby White", "G", "UTIL")])).toContain(
       "so Markkanen moved to UTIL and Adebayo to F instead of White to UTIL."
     );
+    const [first, second] = moved as [(typeof moved)[0], (typeof moved)[0]];
+    expect(sentenceFor(moved, [first])).toContain("so Adebayo moved to F too.");
+    expect(sentenceFor([first], moved)).toContain("so Adebayo didn't move to F.");
+    expect(sentenceFor([first, second], [first, move(3, "Coby White", "G", "F")])).toContain(
+      "so Adebayo moved to F instead of White to F."
+    );
     expect(sentenceFor([], moved)).toContain("so no other starter moved.");
     expect(sentenceFor([], [])).toContain("differs from the one you confirmed.");
   });

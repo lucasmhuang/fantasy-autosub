@@ -25,10 +25,10 @@ export type RoutedRequest = {
 };
 
 // Where a valid request goes. What can't be automated goes to the commissioner first: a playoff
-// week or a bye, then a suspension (`optionHoldFor`). Then the two
-// gates, in the same order everywhere: the allowlist (empty means automation is off), then the
-// execution mode. The proving request skips only the suspension's hold (it may name any starter): a
-// week without an opponent has no side to take its test adjustment.
+// week or a bye, then a suspension (`optionHoldFor`). Then the two gates, in the same order
+// everywhere: the allowlist (empty means automation is off), then the execution mode. The proving
+// request skips only the suspension's hold (it may name any starter): a week without an opponent
+// has no side to take its test adjustment.
 export function routeRequest(input: RoutingInput): RoutedRequest {
   const held = heldForTheCommissioner(input);
   if (held !== null) return { status: "needs_review", reviewReason: held };

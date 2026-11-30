@@ -4,13 +4,13 @@ import type { BoardEdit, OptionStatus } from "../../lib/server/board";
 import type { ReadyRoute } from "./board-copy";
 import { surname } from "./option-copy";
 
-// How a confirmed request goes: sent at once, once approved, made by hand while automation is off
-// for the team, or decided by the commissioner (a suspension).
+// How a confirmed request goes: sent at once, once approved, made by hand (automation off for the
+// team, or a playoff week), or decided by the commissioner (a suspension).
 export type ConfirmRoute = "now" | "approval" | "off" | "review";
 
 export function confirmRoute(status: OptionStatus, route: ReadyRoute): ConfirmRoute {
-  if (status !== "ready_now") return "review";
-  return route === "commissioner" ? "off" : route;
+  if (route === "commissioner") return "off";
+  return status === "ready_now" ? route : "review";
 }
 
 function routeLabel(route: ConfirmRoute, commissioner: string): string {

@@ -137,7 +137,7 @@ function stepState(
 // FS-PROVING-3, -5: what the start form files, by how many runs have finished.
 export function startTitle(finished: number): string {
   if (finished === 0) return "Request 1 of 2: a direct swap";
-  if (finished === 1) return "Request 2 of 2: a one-move rearrangement";
+  if (finished === 1) return "Request 2 of 2: a rearrangement";
   return "Another proving request";
 }
 

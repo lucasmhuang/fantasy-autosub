@@ -658,9 +658,9 @@ type OptionStanding = {
   takenFor: string | null;
 };
 
-// As Confirm routes it (`optionHoldFor`): a suspended starter goes to the commissioner (D5, D9);
-// any other swap is Ready now, however many other starters move. A player another request still in flight names, or one no
-// lineup fits, is Not valid (Dec-D30); execution re-checks anyway (X7).
+// As Confirm routes it (`optionHoldFor`): a suspended starter goes to the commissioner (D5, D9); any
+// other swap is Ready now, however many other starters move. A player another request still in
+// flight names, or one no lineup fits, is Not valid (Dec-D30); execution re-checks anyway (X7).
 function statusOf(
   context: BoardContext,
   playerId: number,

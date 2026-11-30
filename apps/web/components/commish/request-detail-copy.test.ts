@@ -57,7 +57,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     alertEmail: { state: "unknown" },
     reversal: null,
     sends: null,
-    landingSlot: "C",
+    moves: null,
     ...rest,
   };
 }
@@ -192,9 +192,15 @@ describe("detailStatus", () => {
       detailStatus(view({ status: "withdrawn" }), { ...reading, ownTeam: true }).sentence
     ).toBe("By you.");
     expect(detailStatus(view({ status: "refused" }), reading).sentence).toBe("At filing.");
-    expect(
-      detailStatus(view({ status: "completed" }, { landingSlot: "F/C" }), reading).sentence
-    ).toContain("Valančiūnas at F/C");
+    const moves = [
+      { playerId: 1, name: "Domantas Sabonis", fromSlot: "C", toSlot: "BE" },
+      { playerId: 3, name: "Bam Adebayo", fromSlot: "F", toSlot: "C" },
+      { playerId: 4, name: "Lauri Markkanen", fromSlot: "UTIL", toSlot: "F" },
+      { playerId: 2, name: "Jonas Valančiūnas", fromSlot: "BE", toSlot: "UTIL" },
+    ];
+    expect(detailStatus(view({ status: "completed" }, { moves }), reading).sentence).toContain(
+      "Valančiūnas at UTIL, Adebayo at C, Markkanen at F;"
+    );
     expect(detailStatus(view({ status: "completed_manually" }), reading)).toMatchObject({
       word: "Settled by hand",
       sentence: "",

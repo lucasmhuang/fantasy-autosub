@@ -148,7 +148,7 @@ describe("runSteps", () => {
 describe("the proving page's sentences", () => {
   it("names the run the start form files (FS-PROVING-3, -5)", () => {
     expect(startTitle(0)).toBe("Request 1 of 2: a direct swap");
-    expect(startTitle(1)).toBe("Request 2 of 2: a one-move rearrangement");
+    expect(startTitle(1)).toBe("Request 2 of 2: a rearrangement");
     expect(startTitle(2)).toBe("Another proving request");
   });
 

@@ -226,7 +226,12 @@ function settledStatus(view: Found, reading: Reading): DetailStatusWords {
 function doneSentence(view: Found): string {
   const { request } = view;
   const amount = requestAmountTenths(request);
-  const swap = `${surname(request.replacementName)} at ${view.landingSlot}`;
+  const landing = view.moves?.at(-1)?.toSlot ?? request.injuredSlot;
+  const moved = view.moves?.slice(1, -1) ?? [];
+  const swap = [
+    `${surname(request.replacementName)} at ${landing}`,
+    ...moved.map((move) => `${surname(move.name)} at ${move.toSlot}`),
+  ].join(", ");
   if (amount === null || amount === 0) return `${swap}; no adjustment.`;
   return `${swap}; ${signedPoints(amount)} on ${teamOf(view)}, week ${request.matchupPeriodId}.`;
 }

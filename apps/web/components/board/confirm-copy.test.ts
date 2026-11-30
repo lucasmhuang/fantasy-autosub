@@ -45,6 +45,8 @@ describe("confirmRoute", () => {
     expect(confirmRoute("ready_now", "approval")).toBe("approval");
     expect(confirmRoute("ready_now", "commissioner")).toBe("off");
     expect(confirmRoute("review_required", "now")).toBe("review");
+    // With automation off for the team, or in a playoff week, a suspension can't be approved either.
+    expect(confirmRoute("review_required", "commissioner")).toBe("off");
   });
 });
 

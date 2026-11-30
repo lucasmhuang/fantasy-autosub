@@ -401,6 +401,7 @@ describe("loadRequestView", () => {
         {
           status: "executing",
           reviewReason: null,
+          lineupState: "sent",
           replacementPlayerId: 4600663,
           replacementName: "Zach Edey",
         },
@@ -448,6 +449,46 @@ describe("loadRequestView", () => {
           ],
         },
       });
+    }
+  );
+
+  // The notice says who moved, so it waits for ESPN to have taken the edit.
+  webDbTest.for([
+    { lineupState: "failed", isRehearsal: false, shown: false },
+    { lineupState: "ambiguous", isRehearsal: false, shown: false },
+    { lineupState: "pending", isRehearsal: true, shown: false },
+    { lineupState: "verified", isRehearsal: false, shown: true },
+  ] as const)(
+    "gives the edit sent for a lineup that is $lineupState, rehearsal $isRehearsal: $shown",
+    async ({ lineupState, isRehearsal, shown }, { database }) => {
+      const { db } = database.connection;
+      const confirmed: LineupMove[] = [
+        { playerId: 6606, fromSlot: "G", toSlot: "BE" },
+        { playerId: 5144091, fromSlot: "BE", toSlot: "G" },
+      ];
+      const sent: LineupMove[] = [
+        confirmed[0]!,
+        { playerId: 4900671, fromSlot: "UTIL", toSlot: "G" },
+        { playerId: 5144091, fromSlot: "BE", toSlot: "UTIL" },
+      ];
+      const requestId = await insertInventedRequest(db, {
+        status: "needs_review",
+        reviewReason: "lineup_failed",
+        lineupState,
+        isRehearsal,
+      });
+      await appendEvent(db, requestId, {
+        eventId: randomUUID(),
+        actorType: "system",
+        actorUserId: null,
+        eventType: "claimed",
+        payload: claimedEditRecord({ items: sent, movedStarters: 1 }, confirmed),
+        createdAt: filedAt(30),
+      });
+
+      const view = await loadRequestView({ teamId: 1, requestId });
+
+      expect(view.status === "found" && view.sentEdit !== null).toBe(shown);
     }
   );
 
