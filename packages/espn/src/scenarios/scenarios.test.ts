@@ -93,6 +93,16 @@ describe("the scripted ESPN client", () => {
     expect(designationsOf(lineup)).toEqual({ 6606: "SUSPENSION" });
   });
 
+  it("shows team 1's guard OUT and its UTIL guard able to play forward only", async () => {
+    const { lineup } = await scripted("two-move-swap").getTeamWeek(1);
+    const util = lineup.starters.find(({ player }) => player?.playerId === 4900671);
+
+    expect(designationsOf(lineup)).toEqual({ 6606: "OUT" });
+    expect(util).toMatchObject({ slot: "UTIL" });
+    expect(util?.player?.eligibleSlots).toEqual(expect.arrayContaining(["F", "F/C", "UTIL"]));
+    expect(util?.player?.eligibleSlots).not.toContain("G");
+  });
+
   it("finds the league's lineup lock differing from the one InjurySub expects", async () => {
     const { mismatches } = await scripted("rules-mismatch").checkLeagueRules();
 

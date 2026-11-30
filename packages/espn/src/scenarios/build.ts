@@ -20,6 +20,7 @@ export const SCENARIO_NAMES = [
   "rules-mismatch",
   "credentials-rejected",
   "week-concluded",
+  "two-move-swap",
   "live-games",
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
@@ -43,12 +44,18 @@ const dayKey = (day: number) =>
 const TEAM = 1;
 const GUARD = 6606;
 const FORWARD = 4065648;
+// The UTIL guard, and the slots ESPN lists a small forward for.
+const UTIL_GUARD = 4900671;
+const SMALL_FORWARD_SLOTS = [2, 6, 7, 8, 10, 11, 12, 13];
 
 type RosterBody = {
   teams: {
     id: number;
     roster: {
-      entries: { playerId: number; playerPoolEntry: { player: { injuryStatus?: string } } }[];
+      entries: {
+        playerId: number;
+        playerPoolEntry: { player: { injuryStatus?: string; eligibleSlots: number[] } };
+      }[];
     };
   }[];
 };
@@ -63,13 +70,29 @@ function answer<T>(recordings: Recordings, key: string): T {
   return structuredClone(recordings.responses.get(key)) as T;
 }
 
-function withDesignations(recordings: Recordings, designations: Record<number, string>) {
+function teamRoster(recordings: Recordings) {
   const body = answer<RosterBody>(recordings, LINEUPS_KEY);
   const team = body.teams.find((candidate) => candidate.id === TEAM);
   if (!team) throw new EspnError("team_not_found", `the recordings have no team ${TEAM}`);
-  for (const entry of team.roster.entries) {
+  return { body, entries: team.roster.entries };
+}
+
+function withDesignations(recordings: Recordings, designations: Record<number, string>) {
+  const { body, entries } = teamRoster(recordings);
+  for (const entry of entries) {
     const designation = designations[entry.playerId];
     if (designation !== undefined) entry.playerPoolEntry.player.injuryStatus = designation;
+  }
+  return { [LINEUPS_KEY]: body };
+}
+
+// With the UTIL guard able to play forward only, a bench center fits the guard's slot once a UTIL
+// starter moves to F and a forward there to G.
+function twoMoveSwap(recordings: Recordings) {
+  const { body, entries } = teamRoster(recordings);
+  for (const { playerId, playerPoolEntry } of entries) {
+    if (playerId === GUARD) playerPoolEntry.player.injuryStatus = "OUT";
+    if (playerId === UTIL_GUARD) playerPoolEntry.player.eligibleSlots = SMALL_FORWARD_SLOTS;
   }
   return { [LINEUPS_KEY]: body };
 }
@@ -201,6 +224,8 @@ const DESCRIPTIONS: Record<ScenarioName, string> = {
   "rules-mismatch": "The league's lineup lock is daily, not the weekly lock InjurySub expects.",
   "credentials-rejected": "ESPN refuses the cookie on every read.",
   "week-concluded": "The season ended with the recorded week; ESPN's day is past its last day.",
+  "two-move-swap":
+    "Team 1's G starter is OUT; bench centers fit once two other starters move, bench guards directly.",
   "live-games":
     "Team 1's G starter is OUT, and day 8's games are in their first period, but the last tip; no points yet.",
 };
@@ -231,6 +256,8 @@ async function responsesFor(
       return {};
     case "week-concluded":
       return weekConcluded(recordings);
+    case "two-move-swap":
+      return twoMoveSwap(recordings);
     case "live-games":
       return liveGames(recordings);
   }
