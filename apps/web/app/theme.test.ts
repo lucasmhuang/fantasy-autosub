@@ -152,4 +152,20 @@ describe("the app's stylesheet", () => {
     // The strip's tabular figures are 1.6 px too wide for "−103.1" at 320 in this face too.
     expect(body).toMatch(/font-variant-numeric:\s*proportional-nums/);
   });
+
+  // The system's 114 px column fits "Wed 6:41 PM PT"; a record six days old says "Tue Oct 27, 6:00
+  // PM PT", which ran into its sentence.
+  it("gives a record that spans days a time column as wide as its widest time", () => {
+    const rules = rulesOf(readFileSync(globalsPath, "utf8"));
+    const bodyOf = (selector: string) =>
+      rules
+        .filter((rule) => rule.selectors.includes(selector))
+        .map((rule) => rule.body)
+        .join("\n");
+
+    expect(bodyOf("div:has(> .ev.is-days)")).toMatch(
+      /grid-template-columns:\s*max-content minmax\(0, 1fr\)/
+    );
+    expect(bodyOf(".ev.is-days")).toMatch(/grid-template-columns:\s*subgrid/);
+  });
 });

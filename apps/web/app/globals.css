@@ -250,6 +250,17 @@
     font-variant-numeric: proportional-nums;
     letter-spacing: 0.02em;
   }
+  /* A record that spans days: one time column for all its rows, as wide as its widest time, which
+     carries the date once an event is six days old. */
+  div:has(> .ev.is-days) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--space-10);
+  }
+  .ev.is-days {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
   /* A queue row's team name gives way; its manager's name never does (copy table 1, W1). */
   .qrow .team-line {
     display: flex;
