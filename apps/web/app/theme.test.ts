@@ -179,4 +179,14 @@ describe("the app's stylesheet", () => {
 
     expect(body).toMatch(/width:\s*min\(256px, 62vw\)/);
   });
+
+  // "Antetokounmpo" is wider than an option card's note at 320.
+  it("breaks a name too long for its note rather than letting it out", () => {
+    const rules = rulesOf(readFileSync(globalsPath, "utf8")).filter((rule) =>
+      rule.selectors.includes(".note > span")
+    );
+    const body = rules.map((rule) => rule.body).join("\n");
+
+    expect(body).toMatch(/overflow-wrap:\s*anywhere/);
+  });
 });
