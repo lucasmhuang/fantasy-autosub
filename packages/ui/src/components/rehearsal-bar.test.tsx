@@ -6,14 +6,14 @@ describe("RehearsalBar", () => {
   it("marks a run that sends nothing to ESPN", () => {
     const html = renderMarkup(<RehearsalBar mode="rehearsal" />);
 
-    expect(elementsWithClass(html, "rehearsal")[0]?.attributes.role).toBe("note");
+    expect(html).toMatch(/^<aside class="rehearsal" aria-label="(Rehearsal|Practice)"/);
     expect(textOf(html)).toBe("RehearsalNothing here is sent to ESPN.");
   });
 
   it("marks staging, whose swaps go to a practice copy of ESPN", () => {
     const html = renderMarkup(<RehearsalBar mode="practice" />);
 
-    expect(elementsWithClass(html, "rehearsal")[0]?.attributes.role).toBe("note");
+    expect(html).toMatch(/^<aside class="rehearsal" aria-label="(Rehearsal|Practice)"/);
     expect(textOf(html)).toBe("PracticeSwaps go to a practice copy of ESPN.");
   });
 });

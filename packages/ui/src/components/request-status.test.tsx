@@ -49,6 +49,7 @@ describe("Tracker", () => {
   it("shows the four steps, each with its time, the rail reaching the active step", () => {
     const html = renderMarkup(<Tracker steps={[...STEPS]} />);
 
+    expect(elementsWithClass(html, "tracker")[0]?.attributes.role).toBe("group");
     expect(elementsWithClass(html, "tracker")[0]?.attributes["aria-label"]).toBe(
       "Progress on ESPN"
     );

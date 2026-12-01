@@ -18,6 +18,7 @@ describe("WeekStrip", () => {
     expect(elementsWithClass(html, "strip")[0]?.attributes).toEqual({
       class: "strip",
       style: "--days:4",
+      role: "group",
       "aria-label": "Adjustment by day, net",
     });
     expect(elementsWithClass(html, "day").map(({ attributes }) => attributes.class)).toEqual([

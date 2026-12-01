@@ -31,7 +31,7 @@ function DayCell({ day, date, net }: StripDay) {
 export function WeekStrip({ cells, columns, label = "Adjustment by day, net" }: WeekStripProps) {
   const style: CSSProperties & Record<"--days", number> = { "--days": columns ?? cells.length };
   return (
-    <div className="strip" style={style} aria-label={label}>
+    <div className="strip" style={style} role="group" aria-label={label}>
       {cells.map((cell) =>
         "title" in cell ? (
           <div key={cell.dates} className="day-break" style={{ gridColumn: `span ${cell.span}` }}>

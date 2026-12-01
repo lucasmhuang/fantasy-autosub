@@ -64,7 +64,7 @@ export function Tracker({ steps }: { steps: TrackerStep[] }) {
     0
   );
   return (
-    <div className="tracker" aria-label="Progress on ESPN">
+    <div className="tracker" role="group" aria-label="Progress on ESPN">
       {reached > 0 && <div className="fill" style={{ width: `${25 * reached}%` }} />}
       {steps.map((step) => (
         <div key={step.label} className="step">

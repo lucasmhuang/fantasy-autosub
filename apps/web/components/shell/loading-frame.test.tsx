@@ -71,6 +71,7 @@ describe("every loading state", () => {
     expect(elementsWithClass(html, "wordmark")).toHaveLength(2);
     expect(elementsWithClass(html, "brand-mark")).toHaveLength(2);
     expect(elementsWithClass(html, "shell-account", "phone-only")).toHaveLength(1);
+    expect(html).toContain('<header class="shell-account phone-only">');
     // The account control's place, in the top bar and on the phone's top row, with nothing to open.
     const accounts = elementsWithClass(html, "acct");
     expect(accounts).toHaveLength(2);

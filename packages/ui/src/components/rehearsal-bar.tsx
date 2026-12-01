@@ -13,9 +13,9 @@ export type RehearsalBarProps = { mode: keyof typeof BARS };
 export function RehearsalBar({ mode }: RehearsalBarProps) {
   const { title, sentence } = BARS[mode];
   return (
-    <div className="rehearsal" role="note">
+    <aside className="rehearsal" aria-label={title}>
       <b>{title}</b>
       <span>{sentence}</span>
-    </div>
+    </aside>
   );
 }

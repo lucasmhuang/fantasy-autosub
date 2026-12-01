@@ -27,7 +27,7 @@ export type OutCardProps = {
 
 function StatStrip({ stats, games }: { stats: StatLine; games: string }) {
   return (
-    <div className="stat-strip" aria-label={`This week's stat line, ${games}`}>
+    <div className="stat-strip" role="group" aria-label={`This week's stat line, ${games}`}>
       {stats.map(({ label, value }) => (
         <div key={label}>
           <b>{value}</b>

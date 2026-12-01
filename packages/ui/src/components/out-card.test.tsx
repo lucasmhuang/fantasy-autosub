@@ -40,6 +40,7 @@ describe("OutCard", () => {
     const html = renderMarkup(<OutCard {...EMBIID}>action</OutCard>);
 
     expect(textOf(html)).toContain("While starting: Mon 46.5 · Tue 35.6 · 2 games");
+    expect(elementsWithClass(html, "stat-strip")[0]?.attributes.role).toBe("group");
     expect(elementsWithClass(html, "stat-strip")[0]?.attributes["aria-label"]).toBe(
       "This week's stat line, 2 games"
     );

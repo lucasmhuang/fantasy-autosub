@@ -55,13 +55,13 @@ export function ShellFrame({
     <div className="app">
       {bar}
       <TopBar items={items} current={current} account={account} />
-      <div className="shell-account phone-only">
+      <header className="shell-account phone-only">
         <span className="wordmark">
           <BrandMark />
           InjurySub
         </span>
         {account}
-      </div>
+      </header>
       <main className={motion === undefined ? "shell-main" : `shell-main ${motion}`}>
         {children}
         <p className="foot-note">Not affiliated with ESPN or the NBA</p>
