@@ -7,6 +7,7 @@ import {
   confirmRoute,
   confirmSubtitle,
   lineupChangeRows,
+  weekStrip,
 } from "./confirm-copy";
 
 const edit = (items: [string, string, string][]): BoardEdit => ({
@@ -78,7 +79,7 @@ describe("confirmButtonLabel", () => {
 });
 
 describe("afterYouConfirm", () => {
-  const base = { amount: "−87.8", owed: true, rulesHeld: false };
+  const base = { amount: "−87.8", owed: true, rulesHeld: false, chained: false };
 
   it("says what happens on ESPN for each route and swap", () => {
     // Copy table 2, B: the lineup rows above show every move, so the line doesn't repeat them.
@@ -98,6 +99,19 @@ describe("afterYouConfirm", () => {
     expect(afterYouConfirm({ ...base, route: "review", edit: TWO_MOVES }, "Sam")).toBe(
       "Nothing changes on ESPN until Sam approves. White's points count from now either way."
     );
+  });
+
+  it("leaves the adjustment to the commissioner when the starter came in through an earlier swap", () => {
+    const chained = { ...base, chained: true, edit: DIRECT };
+    expect(afterYouConfirm({ ...chained, route: "now" }, "Sam")).toBe(
+      "The swap goes to ESPN now. Sam sets the adjustment."
+    );
+    expect(afterYouConfirm({ ...chained, owed: false, route: "now" }, "Sam")).toBe(
+      "The swap goes to ESPN now. Sam sets the adjustment."
+    );
+    expect(confirmButtonLabel("now", null, "Sam")).toBe("Confirm swap");
+    expect(confirmButtonLabel("approval", null, "Sam")).toBe("Send for approval");
+    expect(confirmButtonLabel("review", null, "Sam")).toBe("Send to Sam");
   });
 
   it("says less when nothing is owed or the adjustment waits on the rules", () => {
@@ -137,6 +151,44 @@ describe("lineupChangeRows", () => {
 
   it("lists none for a straight swap", () => {
     expect(lineupChangeRows(DIRECT, false)).toEqual([]);
+  });
+});
+
+describe("weekStrip", () => {
+  // Week 18: two weeks from Mon Feb 15 2027, no game from Fri Feb 19 to Wed Feb 24.
+  const allStar = Array.from({ length: 14 }, (_, index) => ({
+    scoringPeriodId: 119 + index,
+    date: new Date(Date.UTC(2027, 1, 15 + index)).toISOString().slice(0, 10),
+    games: index < 4 || index > 9,
+  }));
+
+  it("sets a two-week matchup in rows of seven, the All-Star break one cell a row", () => {
+    const { columns, cells } = weekStrip(allStar, new Map([[119, -528]]));
+
+    expect(columns).toBe(7);
+    expect(cells).toHaveLength(10);
+    expect(cells[0]).toEqual({ day: "Mon", date: "15", net: "−52.8" });
+    expect(cells[4]).toEqual({ title: "All-Star break", dates: "Fri 19 – Sun 21", span: 3 });
+    expect(cells[5]).toEqual({ title: "All-Star break", dates: "Mon 22 – Wed 24", span: 3 });
+    expect(cells[6]).toMatchObject({ day: "Thu", date: "25" });
+  });
+
+  it("keeps an ordinary week in one row, its day without games a plain day", () => {
+    const week = allStar.slice(0, 7).map((day, index) => ({ ...day, games: index !== 3 }));
+
+    const { columns, cells } = weekStrip(week, new Map());
+
+    expect(columns).toBe(7);
+    expect(cells.map((cell) => ("day" in cell ? cell.day : cell.title))).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
+    expect(weekStrip(week.slice(0, 6), new Map()).columns).toBe(6);
   });
 });
 

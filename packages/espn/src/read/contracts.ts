@@ -236,6 +236,8 @@ export type TeamWeekRead = {
   days: readonly TeamDay[];
   players: readonly PlayerOutlook[];
   lastDayLatestTipAt: string | null;
+  // The week's days with an NBA game. Absent from a worker older than this field.
+  gameDays?: readonly number[];
 };
 
 export interface EspnReadClient {

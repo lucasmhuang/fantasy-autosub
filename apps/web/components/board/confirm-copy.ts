@@ -1,7 +1,7 @@
-import type { AdjustmentLine as DomainAdjustmentLine } from "@injurysub/domain";
-import type { AdjustmentLine } from "@injurysub/ui";
-import type { BoardEdit, OptionStatus } from "../../lib/server/board";
-import type { ReadyRoute } from "./board-copy";
+import { type AdjustmentLine as DomainAdjustmentLine, espnDayLabel } from "@injurysub/domain";
+import type { AdjustmentLine, WeekStripProps } from "@injurysub/ui";
+import type { BoardDay, BoardEdit, OptionStatus } from "../../lib/server/board";
+import { type ReadyRoute, signedPoints } from "./board-copy";
 import { surname } from "./option-copy";
 
 // How a confirmed request goes: sent at once, once approved, made by hand (automation off for the
@@ -52,14 +52,16 @@ export function confirmSubtitle(
 
 export function confirmButtonLabel(
   route: ConfirmRoute,
-  amount: string,
+  // Null when the commissioner sets it.
+  amount: string | null,
   commissioner: string,
   // Shown again after ESPN's lineup changed before Confirm (IF-CONFIRM-5).
   renewed = false
 ): string {
-  if (route === "now") return `Confirm ${renewed ? "new swap" : "swap"} · ${amount}`;
-  if (route === "approval") return `Send for approval · ${amount}`;
-  return `Send to ${commissioner} · ${amount}`;
+  const shown = amount === null ? "" : ` · ${amount}`;
+  if (route === "now") return `Confirm ${renewed ? "new swap" : "swap"}${shown}`;
+  if (route === "approval") return `Send for approval${shown}`;
+  return `Send to ${commissioner}${shown}`;
 }
 
 type AfterCase = {
@@ -69,6 +71,8 @@ type AfterCase = {
   // Anything is owed, and the adjustment isn't held while the league's rules differ.
   owed: boolean;
   rulesHeld: boolean;
+  // The starter came in through an earlier swap, so the commissioner sets the adjustment.
+  chained: boolean;
 };
 
 // "After you confirm": what happens on ESPN, by route. The lineup rows above show each move, so
@@ -81,6 +85,7 @@ export function afterYouConfirm(at: AfterCase, commissioner: string): string {
   if (at.route === "off") {
     return `${commissioner} settles it by hand. ${coming}'s points count from now.`;
   }
+  if (at.chained) return `The swap goes to ESPN now. ${commissioner} sets the adjustment.`;
   if (at.rulesHeld) return "The swap runs now.";
   if (!at.owed) return "The swap goes to ESPN now.";
   return `The swap goes to ESPN now. ${at.amount} posts on ESPN.`;
@@ -143,4 +148,56 @@ export function adjustmentKind(
   why: DomainAdjustmentLine["why"]
 ): NonNullable<AdjustmentLine["kind"]> {
   return KINDS[why];
+}
+
+const WEEK = 7;
+// A run of days without games this long, inside a matchup longer than a week, is the All-Star break
+// (days 123-128 of 2027's schedule).
+const BREAK_DAYS = 3;
+
+// The matchup's days with each one's net: a week in one row, a longer matchup in rows of seven with
+// the All-Star break folded into one cell a row.
+export function weekStrip(
+  days: readonly BoardDay[],
+  netByDay: ReadonlyMap<number, number>
+): Required<Pick<WeekStripProps, "cells" | "columns">> {
+  const columns = Math.min(days.length, WEEK);
+  const rows = Array.from({ length: Math.ceil(days.length / WEEK) }, (_, row) =>
+    days.slice(row * WEEK, (row + 1) * WEEK)
+  );
+  const inBreak = days.length > WEEK ? breakDays(days) : new Set<BoardDay>();
+  return { columns, cells: rows.flatMap((row) => rowCells(row, inBreak, netByDay)) };
+}
+
+function breakDays(days: readonly BoardDay[]): ReadonlySet<BoardDay> {
+  const runs: BoardDay[][] = [[]];
+  for (const day of days) {
+    if (day.games) runs.push([]);
+    else runs.at(-1)?.push(day);
+  }
+  return new Set(runs.filter((run) => run.length >= BREAK_DAYS).flat());
+}
+
+function rowCells(
+  row: readonly BoardDay[],
+  inBreak: ReadonlySet<BoardDay>,
+  netByDay: ReadonlyMap<number, number>
+): WeekStripProps["cells"] {
+  const off = row.filter((day) => inBreak.has(day));
+  return row.flatMap((day): WeekStripProps["cells"] => {
+    const { weekday, date } = dayParts(day);
+    if (!inBreak.has(day)) {
+      const net = netByDay.get(day.scoringPeriodId);
+      return [{ day: weekday, date, ...(net === undefined ? {} : { net: signedPoints(net) }) }];
+    }
+    if (day !== off[0]) return [];
+    const last = dayParts(off.at(-1) ?? day);
+    const dates = off.length === 1 ? "" : ` – ${last.weekday} ${last.date}`;
+    return [{ title: "All-Star break", dates: `${weekday} ${date}${dates}`, span: off.length }];
+  });
+}
+
+function dayParts({ date }: BoardDay): { weekday: string; date: string } {
+  const [weekday = "", , dayOfMonth = ""] = date === null ? [] : espnDayLabel(date).split(" ");
+  return { weekday, date: dayOfMonth };
 }

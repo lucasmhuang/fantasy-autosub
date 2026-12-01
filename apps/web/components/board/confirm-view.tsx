@@ -23,6 +23,7 @@ import {
   confirmRoute,
   confirmSubtitle,
   lineupChangeRows,
+  weekStrip,
 } from "./confirm-copy";
 import { ConfirmSubmit } from "./confirm-submit";
 import { surname } from "./option-copy";
@@ -47,6 +48,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
   const route = confirmRoute(view.option.status, view.route);
   const edit = view.option.edit ?? { items: [], movedStarters: 0 };
   const amount = signedPoints(view.projection?.totalTenths ?? 0);
+  const chained = view.cameInFor !== null;
   const owed = (view.projection?.lines.length ?? 0) > 0;
   const chooseHref = `/app/requests/new?injured=${view.starter.playerId}`;
   const changes = lineupChangeRows(edit, route === "review");
@@ -86,7 +88,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
         <SectionHeader id="h-after">After you confirm</SectionHeader>
         <p>
           {afterYouConfirm(
-            { route, edit, amount, owed, rulesHeld: view.rulesHeld === true },
+            { route, edit, amount, owed, rulesHeld: view.rulesHeld === true, chained },
             commissioner
           )}
         </p>
@@ -100,7 +102,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
         <ConfirmSubmit
           label={confirmButtonLabel(
             route,
-            owed ? amount : "0.0",
+            chained ? null : owed ? amount : "0.0",
             commissioner,
             view.changedFrom !== null
           )}
@@ -194,6 +196,13 @@ function BeforeRequestPoints({ view, zone }: { view: Confirmable; zone: string }
 
 function Adjustment(props: { view: Confirmable; route: string; commissioner: string }) {
   const { view, commissioner } = props;
+  if (view.cameInFor !== null) {
+    return (
+      <Notice tone="wait">
+        {`${surname(view.starter.name)} came in for ${surname(view.cameInFor)} this week, so ${commissioner} sets the adjustment.`}
+      </Notice>
+    );
+  }
   const lines = view.projection?.lines ?? [];
   const dates = new Map(view.week.days.map((day) => [day.scoringPeriodId, day.date]));
   const held = view.rulesHeld === true && (
@@ -227,15 +236,7 @@ function Adjustment(props: { view: Confirmable; route: string; commissioner: str
           kind: adjustmentKind(line.why),
         };
       })}
-      strip={
-        <WeekStrip
-          cells={view.week.days.map((day) => {
-            const net = netByDay.get(day.scoringPeriodId);
-            const [weekday = "", , date = ""] = day.date ? espnDayLabel(day.date).split(" ") : [];
-            return { day: weekday, date, net: net === undefined ? undefined : signedPoints(net) };
-          })}
-        />
-      }
+      strip={<WeekStrip {...weekStrip(view.week.days, netByDay)} />}
       foot={props.route === "review" ? "Can change until the swap shows on ESPN." : PUBLIC}
     />
   );

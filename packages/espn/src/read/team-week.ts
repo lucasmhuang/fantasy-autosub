@@ -10,6 +10,15 @@ export function lastDayLatestTipOf(schedule: ProSchedule, lastDay: number): stri
   return tips.length === 0 ? null : new Date(Math.max(...tips)).toISOString();
 }
 
+// Which of the days have an NBA game.
+export function gameDaysOf(schedule: ProSchedule, days: readonly number[]): number[] {
+  const played = (day: number) =>
+    schedule.settings.proTeams.some(
+      (team) => (team.proGamesByScoringPeriod?.[String(day)]?.length ?? 0) > 0
+    );
+  return days.filter(played);
+}
+
 // The team's matchup this week; a team on a bye is its matchup's home side, with no away side.
 export function matchupOf(week: MatchupWeek, teamId: number): Matchup | null {
   return (

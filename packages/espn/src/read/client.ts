@@ -37,7 +37,7 @@ import {
 } from "./rules";
 import { gameStatesOf, scoreboardDayOf, scoreboardResponseSchema } from "./scoreboard";
 import type { EspnSource, EspnSourceResponse } from "./source";
-import { lastDayLatestTipOf, matchupOf, withTeamNames } from "./team-week";
+import { gameDaysOf, lastDayLatestTipOf, matchupOf, withTeamNames } from "./team-week";
 import {
   currentWeekOf,
   DAY_MEMBERSHIP_VIEWS,
@@ -303,6 +303,7 @@ async function readTeamWeek(context: ReadContext, teamId: number): Promise<TeamW
     days,
     players: playerOutlooksOf({ lineup, seasonAverages, completeDays, week, schedule, readName }),
     lastDayLatestTipAt: lastDayLatestTipOf(schedule, Math.max(...week.scoringPeriodIds)),
+    gameDays: gameDaysOf(schedule, week.scoringPeriodIds),
   };
 }
 

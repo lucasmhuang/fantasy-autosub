@@ -36,6 +36,7 @@ import {
 const LILLARD = 6606;
 const TATUM = 4065648;
 const EDEY = 4600663;
+const LARSSON = 4601025;
 const FEARS = 5144091;
 // A guard at UTIL: a center from the bench takes his UTIL once he moves to Lillard's G.
 const UTIL_GUARD = 4900671;
@@ -656,11 +657,56 @@ describe("loadTeamBoard: the matchup and the week", () => {
           today: 8,
         });
         expect(board.week.days).toHaveLength(7);
+        expect(board.week.days[1]).toEqual({ scoringPeriodId: 8, date: "2026-10-27", games: true });
         expect(board.matchup).toEqual({
           mine: { teamId: 1, name: "Team One Name", total: 412.5, livePoints: 31.2 },
           opponent: { teamId: 7, name: "Rivals", total: 398.1, livePoints: null },
         });
       }
+    }
+  );
+
+  webDbTest(
+    "marks a day no NBA team plays, and none when the worker is too old to say",
+    async () => {
+      const daysWithout = async (change: ReadChange) => {
+        scripted("one-out-starter", change);
+        const { week } = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+        return week.days.filter((day) => !day.games).map((day) => day.scoringPeriodId);
+      };
+
+      expect(await daysWithout((read) => ({ ...read, gameDays: [7, 8, 12, 13] }))).toEqual([
+        9, 10, 11,
+      ]);
+      expect(await daysWithout((read) => ({ ...read, gameDays: undefined }))).toEqual([]);
+    }
+  );
+
+  // FS-CHOOSE-6
+  webDbTest(
+    "offers a healthy starter swapped out earlier this week for another OUT starter",
+    async ({ database }) => {
+      const { db } = database.connection;
+      // Larsson was swapped out earlier this week; ESPN lists him healthy, on the bench.
+      await insertInventedRequest(db, {
+        status: "completed",
+        reviewReason: null,
+        lineupState: "verified",
+        injuredPlayerId: LARSSON,
+        injuredName: "Pelle Larsson",
+        replacementPlayerId: 999,
+        replacementName: "Invented Starter",
+      });
+      scripted("one-out-starter");
+
+      const { options } = starter(
+        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
+        LILLARD
+      );
+
+      expect(options.find((option) => option.playerId === LARSSON)).toMatchObject({
+        status: "ready_now",
+      });
     }
   );
 

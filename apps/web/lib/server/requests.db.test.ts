@@ -175,8 +175,8 @@ describe("loadConfirmation: what the redesigned Confirm shows", () => {
 
       expect(view.status === "confirm" && view.route).toBe("approval");
       expect(view.status === "confirm" && view.week.days.slice(0, 2)).toEqual([
-        { scoringPeriodId: 7, date: "2026-10-26" },
-        { scoringPeriodId: 8, date: "2026-10-27" },
+        { scoringPeriodId: 7, date: "2026-10-26", games: true },
+        { scoringPeriodId: 8, date: "2026-10-27", games: true },
       ]);
       expect(view.status === "confirm" && typeof view.readAt).toBe("string");
     }

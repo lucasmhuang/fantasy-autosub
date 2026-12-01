@@ -7,6 +7,7 @@ import {
   describeFailure,
   findActiveCommissioner,
   findActiveRequest,
+  findEarlierCreditingRequest,
   findTeamManagerName,
   findTeamName,
   getRequestDetail,
@@ -676,6 +677,9 @@ export type ConfirmationView =
       // Whether ESPN's league rules differ from InjurySub's, so the adjustment would be held
       // (OQ11); null when the check couldn't be read.
       rulesHeld: boolean | null;
+      // Who the starter came in for through an earlier request this week: the worker then leaves
+      // the adjustment to the commissioner (A20). Null when he didn't.
+      cameInFor: string | null;
       idempotencyKey: string;
       // What the form carries back to Confirm: the edit shown and ESPN's matchup period (R4, R21).
       editShown: string;
@@ -710,7 +714,10 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
       }),
       readLeagueSettings(db),
     ]);
-    return await confirmationFrom(read, requests, settings, input);
+    const view = await confirmationFrom(read, requests, settings, input);
+    return view.status === "confirm"
+      ? { ...view, cameInFor: await cameInFor(db, read, input) }
+      : view;
   } catch (error) {
     if (!isDatabaseQueryError(error)) throw error;
     getWebLogger().error("web.requests.database_failed", undefined, {
@@ -719,6 +726,23 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
     });
     return { status: "unavailable" };
   }
+}
+
+// As the worker's adjustment step asks it, for a request filed now.
+async function cameInFor(
+  db: DatabaseExecutor,
+  read: TeamWeekRead,
+  ask: ConfirmationAsk
+): Promise<string | null> {
+  const earlier = await findEarlierCreditingRequest(db, {
+    requestId: randomUUID(),
+    season: read.meta.season,
+    matchupPeriodId: read.week.matchupPeriodId,
+    teamId: ask.teamId,
+    injuredPlayerId: ask.injuredId,
+    createdAt: new Date(),
+  });
+  return earlier?.injuredName ?? null;
 }
 
 async function confirmationFrom(
@@ -749,6 +773,7 @@ async function confirmationFrom(
     option,
     projection: projectionView(read, ask),
     rulesHeld: await rulesDiffer(),
+    cameInFor: null,
     idempotencyKey: randomUUID(),
     editShown: option.edit === null ? "" : editDigest(option.edit.items),
     matchupPeriodId: read.week.matchupPeriodId,

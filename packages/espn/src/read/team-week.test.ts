@@ -5,7 +5,7 @@ import { EspnError } from "./errors";
 import type { ProSchedule } from "./outlook";
 import { loadCommittedRecordings } from "./recordings";
 import { createRecordedSource, type Recordings, requestKey } from "./source";
-import { lastDayLatestTipOf } from "./team-week";
+import { gameDaysOf, lastDayLatestTipOf } from "./team-week";
 import { WEEK_VIEWS } from "./week";
 
 afterEach(() => {
@@ -41,6 +41,7 @@ describe("getTeamWeek on the recorded league", () => {
         (slot) => (slot.player ? [slot.player.playerId] : [])
       )
     );
+    expect(read.gameDays).toEqual([7, 8, 9, 10, 11, 12, 13]);
     expect(read.lastDayLatestTipAt).toMatch(/^2026-11-0[12]T/);
     expect(read.meta.source).toBe("recorded");
   });
@@ -61,25 +62,36 @@ describe("getTeamWeek on the recorded league", () => {
   });
 });
 
-describe("lastDayLatestTipOf", () => {
-  const schedule = (games: Record<string, { date: number }[]>): ProSchedule => ({
-    settings: {
-      proTeams: [
-        {
-          id: 1,
-          abbrev: "ATL",
-          proGamesByScoringPeriod: Object.fromEntries(
-            Object.entries(games).map(([day, list]) => [
-              day,
-              list.map(({ date }) => ({ date, homeProTeamId: 1, awayProTeamId: 2 })),
-            ])
-          ),
-        },
-        { id: 0, abbrev: "FA", proGamesByScoringPeriod: {} },
-      ],
-    },
-  });
+const schedule = (games: Record<string, { date: number }[]>): ProSchedule => ({
+  settings: {
+    proTeams: [
+      {
+        id: 1,
+        abbrev: "ATL",
+        proGamesByScoringPeriod: Object.fromEntries(
+          Object.entries(games).map(([day, list]) => [
+            day,
+            list.map(({ date }) => ({ date, homeProTeamId: 1, awayProTeamId: 2 })),
+          ])
+        ),
+      },
+      { id: 0, abbrev: "FA", proGamesByScoringPeriod: {} },
+    ],
+  },
+});
 
+describe("gameDaysOf", () => {
+  it("gives the days with an NBA game, in order, leaving out the rest and other weeks'", () => {
+    const game = [{ date: Date.parse("2027-02-19T03:00:00Z") }];
+
+    expect(
+      gameDaysOf(schedule({ "8": game, "122": game, "129": game }), [122, 123, 128, 129])
+    ).toEqual([122, 129]);
+    expect(gameDaysOf(schedule({ "122": [] }), [122])).toEqual([]);
+  });
+});
+
+describe("lastDayLatestTipOf", () => {
   it("gives the latest tip time among the day's games", () => {
     const early = Date.parse("2026-11-01T20:00:00Z");
     const late = Date.parse("2026-11-02T02:30:00Z");

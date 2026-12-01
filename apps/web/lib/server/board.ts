@@ -125,6 +125,8 @@ export type BoardSide = {
 
 export type BoardMatchup = { mine: BoardSide; opponent: BoardSide | null };
 
+export type BoardDay = { scoringPeriodId: number; date: string | null; games: boolean };
+
 // The matchup week: its number, its Monday and Sunday as calendar dates (null if no game this
 // week dates them), and whether its final game is over.
 export type BoardWeek = {
@@ -137,8 +139,9 @@ export type BoardWeek = {
   beforeFirstGame: boolean;
   // ESPN's day now.
   today: number;
-  // Each ESPN day of the week with its calendar date (null if no game dates the week).
-  days: { scoringPeriodId: number; date: string | null }[];
+  // Each ESPN day of the week with its calendar date (null if no game dates the week), and whether
+  // any NBA team plays that day.
+  days: BoardDay[];
 };
 
 // How a Ready option would go for this team under the league's settings: at once, once the
@@ -458,6 +461,7 @@ function weekOf({ read, dates }: BoardContext): BoardWeek {
     days: week.scoringPeriodIds.map((day) => ({
       scoringPeriodId: day,
       date: dates.get(day) ?? null,
+      games: read.gameDays?.includes(day) ?? true,
     })),
     afterLastGame: isAfterFinalGame(
       {

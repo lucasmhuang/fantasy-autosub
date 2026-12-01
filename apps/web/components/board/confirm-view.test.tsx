@@ -71,8 +71,8 @@ const view = (fields: Partial<Confirmable> = {}): Confirmable => ({
     beforeFirstGame: false,
     today: 8,
     days: [
-      { scoringPeriodId: 7, date: "2026-10-26" },
-      { scoringPeriodId: 8, date: "2026-10-27" },
+      { scoringPeriodId: 7, date: "2026-10-26", games: true },
+      { scoringPeriodId: 8, date: "2026-10-27", games: true },
     ],
   },
   route: "now",
@@ -83,6 +83,7 @@ const view = (fields: Partial<Confirmable> = {}): Confirmable => ({
     lines: [{ day: 7, name: "Damian Lillard", tenths: -465, why: "injured_credited_before_swap" }],
   },
   rulesHeld: false,
+  cameInFor: null,
   idempotencyKey: "33333333-3333-4333-8333-333333333333",
   editShown: "digest",
   matchupPeriodId: 2,
@@ -218,6 +219,17 @@ describe("ConfirmView", () => {
     expect(text).toContain(
       "Fears is playing now: 5.7 pts so far (6:39 PM PT). Whatever he has when you confirm won't count; everything after will."
     );
+  });
+
+  // The worker holds it (A20), so no amount is promised.
+  it("shows no amount for a starter who came in through an earlier swap, and who sets it", () => {
+    const text = textOf(render({ cameInFor: "Jayson Tatum" }));
+
+    expect(text).toContain("Lillard came in for Tatum this week, so Sam sets the adjustment.");
+    expect(text).toContain("The swap goes to ESPN now. Sam sets the adjustment.");
+    expect(text).toMatch(/Confirm swapBack to replacements/);
+    expect(text).not.toContain("−46.5 posts");
+    expect(text).not.toContain("Projected");
   });
 
   it("lists a one-move rearrangement's changes", () => {
