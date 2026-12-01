@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   appendEvent,
+  countWaitingOnCommissioner,
   type DatabaseExecutor,
   recordEspnAccess,
   recordLeagueRulesCheck,
@@ -86,6 +87,32 @@ describe("loadQueue", () => {
       );
       expect(queue.needsYou[2]).toMatchObject({ expiresAt: minutesAgo(-600) });
       expect(queue.rest.map((row) => row.requestId)).toEqual([newer, older]);
+    }
+  );
+
+  // IF-SHELL-4: the badge and the list are counted apart.
+  webDbTest(
+    "holds in Needs you exactly what the Queue badge counts, whatever waits",
+    async ({ database }) => {
+      const { db } = database.connection;
+      const user = await insertInventedUser(db, { role: "commissioner", teamId: 1 });
+      const statuses = ["awaiting_approval", "needs_review", "queued", "executing", "completed"];
+      for (const [index, status] of statuses.entries()) {
+        await insertInventedRequest(db, {
+          teamId: index + 2,
+          status: status as "queued",
+          reviewReason: status === "needs_review" ? "suspension" : null,
+        });
+      }
+      await insertInventedRequest(db, { teamId: 1, kind: "proving", requestedBy: user });
+      await insertAlert(db, minutesAgo(2));
+
+      const queue = await loadQueue({ now });
+
+      expect(queue.status === "found" && queue.needsYou.length).toBe(
+        await countWaitingOnCommissioner(db)
+      );
+      expect(queue.status === "found" && queue.needsYou.length).toBe(3);
     }
   );
 
