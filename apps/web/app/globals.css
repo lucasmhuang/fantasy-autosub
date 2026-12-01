@@ -261,6 +261,10 @@
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
   }
+  /* The OUT card's face gives way on a narrow phone, so the card's text stays clear of it. */
+  .out-art .hs {
+    width: min(256px, 62vw);
+  }
   /* A queue row's team name gives way; its manager's name never does (copy table 1, W1). */
   .qrow .team-line {
     display: flex;
