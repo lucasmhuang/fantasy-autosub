@@ -242,6 +242,14 @@
     min-height: 44px;
     padding-block: var(--space-4);
   }
+  /* A day's amount in the week strip takes the condensed face its weekday has: in Inter, seven
+     cells across a narrow phone are too narrow for it. */
+  .strip .day .a {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-variant-numeric: proportional-nums;
+    letter-spacing: 0.02em;
+  }
   /* A queue row's team name gives way; its manager's name never does (copy table 1, W1). */
   .qrow .team-line {
     display: flex;

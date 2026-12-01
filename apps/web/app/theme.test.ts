@@ -140,4 +140,16 @@ describe("the app's stylesheet", () => {
     expect(body).toMatch(/height:\s*auto/);
     expect(body).toMatch(/min-height:\s*44px/);
   });
+
+  // In Inter, "−40.4" is wider than a day's cell on a 320 px phone, and "−103.1" than one at 375.
+  it("sets a day's amount in the week strip in the condensed face, so it fits its cell", () => {
+    const rules = rulesOf(readFileSync(globalsPath, "utf8")).filter((rule) =>
+      rule.selectors.includes(".strip .day .a")
+    );
+    const body = rules.map((rule) => rule.body).join("\n");
+
+    expect(body).toMatch(/font-family:\s*var\(--font-display\)/);
+    // The strip's tabular figures are 1.6 px too wide for "−103.1" at 320 in this face too.
+    expect(body).toMatch(/font-variant-numeric:\s*proportional-nums/);
+  });
 });
