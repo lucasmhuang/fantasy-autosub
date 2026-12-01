@@ -91,44 +91,50 @@ export function RequestPageView({
         </Button>
       </nav>
       {notice}
-      <SwapTop view={view} />
-      <header className="reqhead">
-        <h1 className="t-title">{title}</h1>
-        <div className="reqhead-subtitle">{headerLine(view, reading)}</div>
-      </header>
-      {changed !== null && <Notice tone="info">{changed}</Notice>}
-      <StatusPanel
-        tone={panel.tone}
-        word={panel.word}
-        who={panel.who}
-        sentence={panel.sentence}
-        live={announce || MOVING.includes(request.status)}
-      >
-        {tracked && (
-          <Tracker
-            steps={trackerSteps(request.status, view.tracker, {
-              owed: view.breakdown.length > 0,
-              zone,
-            })}
+      <div className="cols even">
+        <div className="col">
+          <SwapTop view={view} />
+          <header className="reqhead">
+            <h1 className="t-title">{title}</h1>
+            <div className="reqhead-subtitle">{headerLine(view, reading)}</div>
+          </header>
+          {changed !== null && <Notice tone="info">{changed}</Notice>}
+          <StatusPanel
+            tone={panel.tone}
+            word={panel.word}
+            who={panel.who}
+            sentence={panel.sentence}
+            live={announce || MOVING.includes(request.status)}
+          >
+            {tracked && (
+              <Tracker
+                steps={trackerSteps(request.status, view.tracker, {
+                  owed: view.breakdown.length > 0,
+                  zone,
+                })}
+              />
+            )}
+          </StatusPanel>
+          <RefusedActions view={view} fromConfirm={fromConfirm} />
+          {live}
+        </div>
+        <div className="col">
+          <WhatEspnShows view={view} reading={reading} />
+          <EspnSilent view={view} reading={reading} />
+          <Withdraw view={view} />
+          <Adjustment view={view} />
+          <RecordList
+            collapsed
+            events={view.events.map((event) => ({
+              time: formatRecentMoment(event.at, zone, now),
+              text: recordText(event.type, title, reading.commissioner, {
+                reversal: event.type === "reversed" ? reversalAmount(request) : undefined,
+                selfApproval: event.selfApproval,
+              }),
+            }))}
           />
-        )}
-      </StatusPanel>
-      <RefusedActions view={view} fromConfirm={fromConfirm} />
-      {live}
-      <WhatEspnShows view={view} reading={reading} />
-      <EspnSilent view={view} reading={reading} />
-      <Withdraw view={view} />
-      <Adjustment view={view} />
-      <RecordList
-        collapsed
-        events={view.events.map((event) => ({
-          time: formatRecentMoment(event.at, zone, now),
-          text: recordText(event.type, title, reading.commissioner, {
-            reversal: event.type === "reversed" ? reversalAmount(request) : undefined,
-            selfApproval: event.selfApproval,
-          }),
-        }))}
-      />
+        </div>
+      </div>
     </div>
   );
 }
@@ -374,17 +380,14 @@ function Adjustment({ view }: { view: Found }) {
         total={null}
         state={state}
         lines={[]}
-        foot={`${surname(request.injuredName)} hadn't played this week, so nothing is owed.`}
+        foot={[
+          `${surname(request.injuredName)} hadn't played this week, so nothing is owed.`,
+          ...tookEffect(view),
+        ].join(" ")}
       />
     );
   }
-  const askedDate = pacificCalendarDate(request.requestMoment);
-  const dateOf = (day: number) => {
-    const shifted = new Date(
-      Date.parse(`${askedDate}T00:00:00Z`) + (day - request.requestDay) * 86_400_000
-    );
-    return espnDayLabel(shifted.toISOString().slice(0, 10));
-  };
+  const dateOf = (day: number) => dateOfDay(view, day);
   return (
     <AdjustmentPanel
       total={signedPoints(request.adjustmentTenths)}
@@ -399,6 +402,22 @@ function Adjustment({ view }: { view: Found }) {
   );
 }
 
+// An ESPN day as a date, counted from the day the request was asked.
+function dateOfDay({ request }: Found, day: number): string {
+  const askedDate = pacificCalendarDate(request.requestMoment);
+  const shifted = new Date(
+    Date.parse(`${askedDate}T00:00:00Z`) + (day - request.requestDay) * 86_400_000
+  );
+  return espnDayLabel(shifted.toISOString().slice(0, 10));
+}
+
+// The day ESPN took the swap, once final, when it wasn't the day it was asked (SC-REQUEST-2).
+function tookEffect(view: Found): string[] {
+  const { adjustmentIsFinal, effectiveDay, requestDay } = view.request;
+  if (!adjustmentIsFinal || effectiveDay === null || effectiveDay === requestDay) return [];
+  return [`Took effect ${dateOfDay(view, effectiveDay)}.`];
+}
+
 // The earlier swap a credit line gives back (FS-REQUEST-14), then, until final, that it can change.
 function adjustmentFoot(view: Found, dateOf: (day: number) => string): string | undefined {
   const credit = view.breakdown.find((line) => line.why === "earlier_credit_forfeited");
@@ -407,6 +426,7 @@ function adjustmentFoot(view: Found, dateOf: (day: number) => string): string | 
       ? null
       : `${surname(credit.name)}'s ${signedPoints(credit.tenths)} is the credit he earned replacing ${surname(view.creditGivenBackFor)} on ${dateOf(credit.day)}, which this swap gives back.`,
     view.request.adjustmentIsFinal ? null : "Can change until the swap shows on ESPN.",
+    ...tookEffect(view),
   ].filter((note) => note !== null);
   return notes.length === 0 ? undefined : notes.join(" ");
 }

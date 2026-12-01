@@ -223,6 +223,36 @@ describe("RequestPageView", () => {
     expect(text).toMatch(/GBrandon MillerWill move from UTIL\./);
   });
 
+  // SC-REQUEST-2, as narrowed 2026-11-30: only when ESPN took it on another day.
+  it("says when a final adjustment took effect, only on a day other than the one asked", () => {
+    const on = (effectiveDay: number | null, adjustmentIsFinal = true) =>
+      textOf(render(view({ status: "completed", adjustmentIsFinal, effectiveDay })));
+
+    expect(on(9)).toContain("Took effect Wed Oct 28.");
+    expect(on(8)).not.toContain("Took effect");
+    expect(on(null)).not.toContain("Took effect");
+    expect(on(9, false)).not.toContain("Took effect");
+    expect(
+      textOf(
+        render(
+          view({ status: "completed", adjustmentIsFinal: true, effectiveDay: 9 }, { breakdown: [] })
+        )
+      )
+    ).toContain("Took effect Wed Oct 28.");
+  });
+
+  // FS-LAYOUT-4: from 1024 px the swap and its status sit beside what ESPN shows and the record.
+  it("puts the swap and its status in one column and the rest in the other", () => {
+    const html = render(view({ status: "completed" }));
+    const [columns] = elementsWithClass(html, "cols", "even");
+    const inner = elementsWithClass(html, "col");
+
+    expect(columns).toBeDefined();
+    expect(inner).toHaveLength(2);
+    expect(html.indexOf('class="stage')).toBeLessThan(html.lastIndexOf('class="col'));
+    expect(html.indexOf("What ESPN shows now")).toBeGreaterThan(html.lastIndexOf('class="col'));
+  });
+
   it("never says Done on a rehearsal, showing what it would have sent", () => {
     const text = textOf(
       render(view({ status: "completed", rehearsal: true }, { canWithdraw: false }))

@@ -8,12 +8,16 @@ export default function RequestLoading() {
     <ManagerLoadingFrame current="requests">
       <div className="page flow">
         <BackBar href="/app/requests" label="Requests" />
-        <div className="sk h-[218px] rounded-(--radius-14)" aria-hidden="true" />
-        <header className="reqhead">
-          <LineBar className="t-title" bar="w-[75%]" />
-          <LineBar className="reqhead-subtitle" bar="w-[50%]" />
-        </header>
-        <div className="status sk h-[142px]" aria-busy="true" />
+        <div className="cols even">
+          <div className="col">
+            <div className="sk h-[218px] rounded-(--radius-14)" aria-hidden="true" />
+            <header className="reqhead">
+              <LineBar className="t-title" bar="w-[75%]" />
+              <LineBar className="reqhead-subtitle" bar="w-[50%]" />
+            </header>
+            <div className="status sk h-[142px]" aria-busy="true" />
+          </div>
+        </div>
       </div>
     </ManagerLoadingFrame>
   );
