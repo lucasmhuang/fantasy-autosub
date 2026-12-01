@@ -42,7 +42,9 @@ export function RecordList({
     return (
       <details className="group" aria-label="Full record">
         <summary className="disclosure list-none [&::-webkit-details-marker]:hidden">
-          <span className="t-label">Full record · {events.length} events</span>
+          <span className="t-label">
+            Full record · {events.length} {events.length === 1 ? "event" : "events"}
+          </span>
           <Icon name="chevron-down" size={18} className="ico group-open:rotate-180" />
         </summary>
         <Events events={events} />

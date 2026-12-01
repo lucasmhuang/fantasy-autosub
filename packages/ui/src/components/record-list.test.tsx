@@ -53,4 +53,12 @@ describe("RecordList", () => {
     expect(textOf(html).startsWith("Full record · 3 events")).toBe(true);
     expect(elementsWithClass(html, "ev")).toHaveLength(3);
   });
+
+  it("counts a single event as one", () => {
+    const html = renderMarkup(
+      <RecordList collapsed events={[{ time: "6:41 PM PT", text: "Dana asked" }]} />
+    );
+
+    expect(textOf(html).startsWith("Full record · 1 event6:41")).toBe(true);
+  });
 });
