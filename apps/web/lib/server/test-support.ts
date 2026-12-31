@@ -196,6 +196,30 @@ export function withEligibleSlots(
   });
 }
 
+// One player's points on one ESPN day changed in the read, and whether he was in an active slot.
+export function withLine(
+  playerId: number,
+  day: number,
+  fantasyPoints: number,
+  active: boolean
+): TeamWeekChange {
+  const counted = { points: 0, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0 };
+  const line = { fantasyPoints, ...counted };
+  return (read) => ({
+    ...read,
+    days: read.days.map((each) =>
+      each.scoringPeriodId !== day
+        ? each
+        : {
+            ...each,
+            players: each.players.map((player) =>
+              player.playerId === playerId ? { ...player, active, line } : player
+            ),
+          }
+    ),
+  });
+}
+
 // Every web ESPN read fails with this code, as the worker's proxy would report it.
 export function setRefusingWebEspn(code: EspnErrorCode): void {
   const refuse = async () => Promise.reject(new EspnError(code, "invented refusal"));

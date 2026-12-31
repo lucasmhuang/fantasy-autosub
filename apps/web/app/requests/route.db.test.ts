@@ -23,6 +23,7 @@ import {
   type TeamWeekChange,
   webDbTest,
   withEligibleSlots,
+  withLine,
 } from "../../lib/server/test-support";
 import { POST } from "./route";
 
@@ -41,33 +42,7 @@ function scripted(scenario: ScenarioName, change?: TeamWeekChange): void {
   setWebEspn(createEspnReadClient({ mode: "scripted", scenario }), change);
 }
 
-const line = (fantasyPoints: number) => ({
-  fantasyPoints,
-  points: 0,
-  rebounds: 0,
-  assists: 0,
-  steals: 0,
-  blocks: 0,
-  turnovers: 0,
-});
-
 // A player's line on one day of the read, active or benched.
-function withLine(playerId: number, day: number, points: number, active: boolean): TeamWeekChange {
-  return (read) => ({
-    ...read,
-    days: read.days.map((each) =>
-      each.scoringPeriodId !== day
-        ? each
-        : {
-            ...each,
-            players: each.players.map((player) =>
-              player.playerId === playerId ? { ...player, active, line: line(points) } : player
-            ),
-          }
-    ),
-  });
-}
-
 function withDesignation(playerId: number, status: "DAY_TO_DAY"): TeamWeekChange {
   return (read) => ({
     ...read,

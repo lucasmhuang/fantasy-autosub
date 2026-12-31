@@ -15,6 +15,7 @@ import {
   setWebEspn,
   type TeamWeekChange,
   webDbTest,
+  withLine,
 } from "./test-support";
 
 // Team 1 in the scenarios, on day 8 of matchup 2 (days 7-13): Damian Lillard (6606) is the OUT
@@ -27,32 +28,6 @@ const EDEY = 4600663;
 
 function scripted(scenario: ScenarioName, change?: TeamWeekChange): void {
   setWebEspn(createEspnReadClient({ mode: "scripted", scenario }), change);
-}
-
-const line = (fantasyPoints: number) => ({
-  fantasyPoints,
-  points: 0,
-  rebounds: 0,
-  assists: 0,
-  steals: 0,
-  blocks: 0,
-  turnovers: 0,
-});
-
-function withLine(playerId: number, day: number, points: number, active: boolean): TeamWeekChange {
-  return (read) => ({
-    ...read,
-    days: read.days.map((each) =>
-      each.scoringPeriodId !== day
-        ? each
-        : {
-            ...each,
-            players: each.players.map((player) =>
-              player.playerId === playerId ? { ...player, active, line: line(points) } : player
-            ),
-          }
-    ),
-  });
 }
 
 const lillardOut: TeamWeekChange = (read) => ({
