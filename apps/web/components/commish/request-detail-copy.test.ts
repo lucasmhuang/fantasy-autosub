@@ -51,11 +51,19 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     events: [],
     snapshots: [],
     instructions: { status: "not_needed" },
-    adjustment: { computedTenths: -310, overrideTenths: null, appliedTenths: null },
+    adjustment: {
+      computedTenths: -310,
+      overrideTenths: null,
+      appliedTenths: null,
+      effectiveDay: null,
+      days: null,
+      adjustmentOnlyTenths: null,
+    },
     filing: null,
     names: { team: "Stretch Fours", manager: "Marcus Invented" },
     alertEmail: { state: "unknown" },
     reversal: null,
+    reverseFirst: null,
     sends: null,
     moves: null,
     ...rest,
@@ -234,8 +242,8 @@ describe("detailActions", () => {
     ).toEqual({
       primary: { kind: "reapprove", label: "Re-approve · −87.8", shownTenths: -878 },
       links: [
-        { form: "complete-adjustment", label: "Adjustment only, by hand" },
         { form: "override", label: "Override" },
+        { form: "complete", label: "Settle by hand" },
       ],
     });
   });
@@ -364,6 +372,7 @@ describe("held, changed, stale and check-ESPN requests", () => {
       instructions: {
         status: "ready",
         readAt: t,
+        effectiveDay: 8,
         lineupMoves: [],
         lineupNoLongerFits: null,
         lineupDoneAt: t,
@@ -400,7 +409,7 @@ describe("held, changed, stale and check-ESPN requests", () => {
     expect(comparePanel(review("suspension"), reading)).toBeNull();
   });
 
-  it("offers a held or changed amount's re-approval, then adjustment only by hand, then override", () => {
+  it("offers a held or changed amount's re-approval, then an override or settling by hand", () => {
     const actions = detailActions(
       review("adjustment_held_rules", {
         actions: ["reapprove", "override", "complete"],
@@ -408,8 +417,8 @@ describe("held, changed, stale and check-ESPN requests", () => {
       })
     );
     expect(actions.links).toEqual([
-      { form: "complete-adjustment", label: "Adjustment only, by hand" },
       { form: "override", label: "Override" },
+      { form: "complete", label: "Settle by hand" },
     ]);
   });
 
@@ -419,7 +428,7 @@ describe("held, changed, stale and check-ESPN requests", () => {
         review("adjustment_held_rules", { actions: ["override", "complete"], approval: null })
       )
     ).toEqual({
-      primary: { kind: "form", form: "complete-adjustment", label: "Adjustment only, by hand" },
+      primary: { kind: "form", form: "complete", label: "Settle by hand" },
       links: [{ form: "override", label: "Override" }],
     });
   });

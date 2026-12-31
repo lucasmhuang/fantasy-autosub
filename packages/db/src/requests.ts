@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNull,
@@ -134,37 +135,92 @@ export async function listActiveTeamRequests(
   return db.select().from(subRequests).where(holdsInjuredPlayers(where));
 }
 
-// The team's earlier request this matchup that put this request's injured player in as its
-// replacement, and whose credit counts or will once it settles. He can only be this request's
-// starter if that swap reached ESPN some way, so the earlier request counts whatever its record
-// says of its lineup. Never a rehearsal, a proving request, or one reversed, rejected, withdrawn
-// or refused (A20).
-export async function findEarlierCreditingRequest(
+// The team's requests this matchup filed before a moment whose adjustments count, or will once they
+// settle, oldest first: each with the lines it kept behind the amount it applied, null with none.
+export async function listEarlierSwaps(
   db: DatabaseExecutor,
-  request: Pick<
-    SubRequestRecord,
-    "requestId" | "season" | "matchupPeriodId" | "teamId" | "injuredPlayerId" | "createdAt"
-  >
+  where: TeamMatchup & { before: Date }
+): Promise<EarlierSwapRecord[]> {
+  return db
+    .select({
+      requestId: subRequests.requestId,
+      status: subRequests.status,
+      injuredPlayerId: subRequests.injuredPlayerId,
+      injuredName: subRequests.injuredName,
+      replacementPlayerId: subRequests.replacementPlayerId,
+      replacementName: subRequests.replacementName,
+      effectiveDay: subRequests.effectiveDay,
+      finalAdjustmentTenths: subRequests.finalAdjustmentTenths,
+      lines: sql<unknown>`coalesce(${snapshotLines}, ${completedLines})`,
+    })
+    .from(subRequests)
+    .where(and(countsForItsTeam(where), lt(subRequests.createdAt, where.before)))
+    .orderBy(asc(subRequests.createdAt));
+}
+
+// The team's first later request this matchup that takes out a player this one moved, and so
+// counts this one's adjustment. A rehearsal has none to count.
+export async function findLaterSwapCounting(
+  db: DatabaseExecutor,
+  request: SubRequestRecord
 ): Promise<SubRequestRecord | null> {
+  if (request.isRehearsal) return null;
+  const moved = [request.injuredPlayerId, request.replacementPlayerId];
   const [row] = await db
     .select()
     .from(subRequests)
     .where(
       and(
-        eq(subRequests.season, request.season),
-        eq(subRequests.matchupPeriodId, request.matchupPeriodId),
-        eq(subRequests.teamId, request.teamId),
-        eq(subRequests.replacementPlayerId, request.injuredPlayerId),
-        ne(subRequests.requestId, request.requestId),
-        lt(subRequests.createdAt, request.createdAt),
-        ne(subRequests.kind, "proving"),
-        eq(subRequests.isRehearsal, false),
-        notInArray(subRequests.status, [...NOT_CREDITING])
+        countsForItsTeam(request),
+        gt(subRequests.createdAt, request.createdAt),
+        inArray(subRequests.injuredPlayerId, moved)
       )
     )
-    .orderBy(desc(subRequests.createdAt))
+    .orderBy(asc(subRequests.createdAt))
     .limit(1);
   return row ?? null;
+}
+
+type TeamMatchup = Pick<SubRequestRecord, "season" | "matchupPeriodId" | "teamId">;
+
+export type EarlierSwapRecord = Pick<
+  SubRequestRecord,
+  | "requestId"
+  | "status"
+  | "injuredPlayerId"
+  | "injuredName"
+  | "replacementPlayerId"
+  | "replacementName"
+  | "effectiveDay"
+  | "finalAdjustmentTenths"
+> & { lines: unknown };
+
+// The lines behind an amount written to ESPN or settled by hand, and those of a request that owed
+// nothing.
+const snapshotLines = sql`(
+  select ${subRequestSnapshots.payload} -> 'computed' -> 'lines' from ${subRequestSnapshots}
+  where ${subRequestSnapshots.requestId} = ${subRequests.requestId}
+    and ${subRequestSnapshots.phase} in ('adjustment_verified', 'manual_completion')
+  order by ${subRequestSnapshots.takenAt} desc limit 1
+)`;
+const completedLines = sql`(
+  select ${subRequestEvents.payload} -> 'lines' from ${subRequestEvents}
+  where ${subRequestEvents.requestId} = ${subRequests.requestId}
+    and ${subRequestEvents.eventType} = 'completed'
+  order by ${subRequestEvents.createdAt} desc limit 1
+)`;
+
+// The team's requests this matchup whose adjustment is on its side or may yet be: never a
+// rehearsal, a proving request, or one refused, rejected, withdrawn or reversed.
+function countsForItsTeam({ season, matchupPeriodId, teamId }: TeamMatchup) {
+  return and(
+    eq(subRequests.season, season),
+    eq(subRequests.matchupPeriodId, matchupPeriodId),
+    eq(subRequests.teamId, teamId),
+    ne(subRequests.kind, "proving"),
+    eq(subRequests.isRehearsal, false),
+    notInArray(subRequests.status, [...NOT_CREDITING])
+  );
 }
 
 // A manager's history: their team's requests, newest first. Proving requests are tests, kept

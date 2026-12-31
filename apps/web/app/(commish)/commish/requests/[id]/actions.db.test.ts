@@ -11,6 +11,7 @@ import {
 import { createEspnReadClient } from "@injurysub/espn";
 import { NextRequest } from "next/server";
 import { describe, expect } from "vitest";
+import { loadRequestDetail } from "../../../../../lib/server/commish";
 import {
   insertInventedRequest,
   insertInventedUser,
@@ -206,6 +207,72 @@ describe("the commissioner's actions on a request", () => {
       expect(
         events.find((event) => event.eventType === "completed_manually")?.payload
       ).toMatchObject({ adjustmentOnly: true });
+    }
+  );
+
+  // Asked Monday (day 7), settled Tuesday: Lillard's 20.5 come off, and Fears's bench 10.0 after the
+  // request count unless ESPN started him that day.
+  webDbTest("records for each answer the amount the page gave for it", async ({ database }) => {
+    const { db } = database.connection;
+    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }), (read) =>
+      withLine(
+        FEARS,
+        8,
+        12,
+        false
+      )(withLine(FEARS, 7, 10, false)(withLine(LILLARD, 7, 20.5, true)(read)))
+    );
+    const { token } = await signedIn(db, "commissioner", 1);
+    const requestedBy = await insertInventedUser(db, { isActive: false });
+    const settledAs = async (fields: Record<string, string>) => {
+      const requestId = await insertInventedRequest(db, { requestedBy, requestDay: 7 });
+      const view = await loadRequestDetail({ requestId });
+      if (view.status !== "found") throw new Error(`expected a request, got ${view.status}`);
+      const effectiveDay = String(view.adjustment.effectiveDay);
+      await act(complete, requestId, token, { version: "0", effectiveDay, ...fields });
+      const recorded = (await requestRow(db, requestId))?.finalAdjustmentTenths;
+      // Out of the way of the next one, whose amount mustn't count it.
+      await db.update(subRequests).set({ status: "rejected" });
+      return { recorded, shown: view.adjustment };
+    };
+
+    const swapped = await settledAs({});
+    const unswapped = await settledAs({ adjustmentOnly: "1" });
+
+    expect(swapped).toMatchObject({
+      recorded: -105,
+      shown: { effectiveDay: 8, computedTenths: -105 },
+    });
+    expect(unswapped).toMatchObject({ recorded: 15, shown: { adjustmentOnlyTenths: 15 } });
+  });
+
+  // The lineup is on ESPN, so its days count whatever the form says.
+  webDbTest(
+    "settles a verified lineup for the day ESPN showed it, never as one unchanged",
+    async ({ database }) => {
+      const { db } = database.connection;
+      setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }), (read) =>
+        withLine(FEARS, 8, 12.4, true)(withLine(LILLARD, 7, 20.5, true)(read))
+      );
+      const { token } = await signedIn(db, "commissioner", 1);
+      const requestId = await insertInventedRequest(db, {
+        reviewReason: "adjustment_held_rules",
+        lineupState: "verified",
+        effectiveDay: 8,
+        adjustmentState: "held",
+      });
+
+      await act(complete, requestId, token, {
+        version: "0",
+        effectiveDay: "9",
+        adjustmentOnly: "1",
+      });
+
+      expect(await requestRow(db, requestId)).toMatchObject({
+        status: "completed_manually",
+        effectiveDay: 8,
+        finalAdjustmentTenths: -205,
+      });
     }
   );
 
@@ -801,46 +868,6 @@ describe("the commissioner's settings", () => {
 
 // Q14, RS11: each commissioner POST refuses another site and sends a visitor without a session to
 // sign in, before it reads the form or changes anything.
-describe("completing by hand a request held for an earlier credit (A20)", () => {
-  webDbTest(
-    "refuses until the commissioner sets the amount, then records that amount",
-    async ({ database }) => {
-      const { db } = database.connection;
-      setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-      const { token } = await signedIn(db, "commissioner", 1);
-      const requestId = await insertInventedRequest(db, {
-        reviewReason: "adjustment_failed",
-        lineupState: "verified",
-        adjustmentState: "held",
-        effectiveDay: 8,
-      });
-      await appendEvent(db, requestId, {
-        eventId: randomUUID(),
-        actorType: "system",
-        actorUserId: null,
-        eventType: "sent_to_review",
-        payload: {
-          reason: "adjustment_failed",
-          detail: "chained_credit",
-          earlierRequestId: randomUUID(),
-        },
-        createdAt: new Date(),
-      });
-
-      const refused = await act(complete, requestId, token, { version: "0", effectiveDay: "8" });
-      await act(override, requestId, token, { version: "0", amount: "-3.0" });
-      const completed = await act(complete, requestId, token, { version: "1", effectiveDay: "8" });
-
-      expect(statusParam(refused)).toBe("override_needed");
-      expect(statusParam(completed)).toBe("completed_manually");
-      expect(await requestRow(db, requestId)).toMatchObject({
-        status: "completed_manually",
-        finalAdjustmentTenths: -30,
-      });
-    }
-  );
-});
-
 describe("every commissioner POST", () => {
   type Post = (request: NextRequest) => Promise<Response>;
 

@@ -9,12 +9,14 @@ import {
   getRequestDetail,
   hasEarlierInFlightRequestElsewhere,
   isDatabaseQueryError,
+  listEarlierSwaps,
   listTeamRequests,
   type RequestDetail,
   type SubRequestRecord,
 } from "@injurysub/db";
 import {
   type AdjustmentLine,
+  adjustmentLinesOf,
   computedLinesOf,
   type EspnAccessState,
   espnBlockFor,
@@ -76,6 +78,8 @@ export type RequestView =
         // The final amount once settled, else the commissioner's override, else the projection.
         adjustmentTenths: number | null;
         adjustmentIsFinal: boolean;
+        // The commissioner set the amount.
+        overridden: boolean;
         effectiveDay: number | null;
         // Its latest run sent nothing to ESPN, by the request's own record (S11).
         rehearsal: boolean;
@@ -111,8 +115,8 @@ export type RequestView =
       }[];
       // What ESPN showed when a request refused at Confirm was confirmed; null for any other.
       refusal: RefusalDetail | null;
-      // The starter the injured player replaced earlier that week, whose credit an "Earlier credit
-      // given back" line returns (FS-REQUEST-14); null without such a line.
+      // The starter the injured player replaced earlier that week, when a line undoes what that swap
+      // did for him (FS-REQUEST-14); null without such a line.
       creditGivenBackFor: string | null;
     };
 
@@ -148,23 +152,9 @@ export const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 // A rejection's event carries the commissioner's reason (Q7).
 const rejectionSchema = z.object({ reason: z.string() });
 
-const storedLinesSchema = z.array(
-  z.object({
-    day: z.number(),
-    playerId: z.number(),
-    tenths: z.number(),
-    why: z.enum([
-      "injured_credited_before_swap",
-      "earlier_credit_forfeited",
-      "replacement_after_request",
-      "replacement_on_bench",
-      "replacement_before_request",
-    ]),
-  })
-);
 // The projection as Confirm stored it in the request snapshot.
 const storedProjectionSchema = z.object({
-  projection: z.object({ lines: storedLinesSchema }).nullable(),
+  projection: z.object({ lines: z.unknown() }).nullable(),
 });
 
 // A manager's history: their own team's requests only, newest first (H1, OQ7).
@@ -262,6 +252,7 @@ function viewOf(
         request.overrideAdjustmentTenths ??
         request.projectedAdjustmentTenths,
       adjustmentIsFinal: request.finalAdjustmentTenths !== null,
+      overridden: request.overrideAdjustmentTenths !== null,
       effectiveDay: request.effectiveDay,
       rehearsal: request.isRehearsal,
       injuredPlayerId: request.injuredPlayerId,
@@ -309,23 +300,14 @@ function viewOf(
   };
 }
 
-const SETTLED: readonly SubRequestStatus[] = ["completed", "completed_manually"];
-
-// The team's latest settled swap that week in which this request's injured player came in.
+// The starter this request's injured player replaced in the team's latest counted swap that week.
 async function earlierSwapReplaced(
   db: DatabaseExecutor,
   request: SubRequestRecord
 ): Promise<string | null> {
-  const earlier = (await listTeamRequests(db, request.teamId)).find(
-    (other) =>
-      other.requestId !== request.requestId &&
-      other.season === request.season &&
-      other.matchupPeriodId === request.matchupPeriodId &&
-      other.replacementPlayerId === request.injuredPlayerId &&
-      SETTLED.includes(other.status) &&
-      other.createdAt < request.createdAt
-  );
-  return earlier?.injuredName ?? null;
+  const earlier = await listEarlierSwaps(db, { ...request, before: request.createdAt });
+  const cameIn = earlier.findLast((swap) => swap.replacementPlayerId === request.injuredPlayerId);
+  return cameIn?.injuredName ?? null;
 }
 
 // The refusal event names the request already standing for the starter (FM-CONFIRM-4).
@@ -489,7 +471,13 @@ export function breakdownOf(
     .filter((each) => COMPUTED_PHASES.includes(each.phase))
     .map((each) => computedLinesOf(each.payload))
     .findLast((each) => each !== null);
-  const lines = computed ?? projectedLines(snapshots);
+  return namedLines(request, computed ?? projectedLines(snapshots));
+}
+
+export function namedLines(
+  request: SubRequestRecord,
+  lines: readonly AdjustmentLine[]
+): BreakdownLine[] {
   const names = new Map([
     [request.injuredPlayerId, request.injuredName],
     [request.replacementPlayerId, request.replacementName],
@@ -506,7 +494,7 @@ function projectedLines(snapshots: RequestDetail["snapshots"]) {
   const parsed = storedProjectionSchema.safeParse(
     snapshots.find((each) => each.phase === "request")?.payload
   );
-  return parsed.success && parsed.data.projection !== null ? parsed.data.projection.lines : [];
+  return parsed.success ? (adjustmentLinesOf(parsed.data.projection?.lines) ?? []) : [];
 }
 
 function logFailure(error: unknown, flow: string): void {

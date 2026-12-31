@@ -45,11 +45,19 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     events: [],
     snapshots: [],
     instructions: { status: "not_needed" },
-    adjustment: { computedTenths: -310, overrideTenths: null, appliedTenths: null },
+    adjustment: {
+      computedTenths: -310,
+      overrideTenths: null,
+      appliedTenths: null,
+      effectiveDay: 9,
+      days: [8, 9, 10],
+      adjustmentOnlyTenths: -120,
+    },
     filing: null,
     names: { team: "Stretch Fours", manager: "Marcus Invented" },
     alertEmail: { state: "unknown" },
     reversal: null,
+    reverseFirst: null,
     moves: null,
     sends: {
       moves: [
@@ -255,6 +263,7 @@ type Ready = Extract<Found["instructions"], { status: "ready" }>;
 const READY: Ready = {
   status: "ready",
   readAt: t,
+  effectiveDay: 9,
   lineupMoves: [
     { playerId: 5144091, name: "Jeremiah Fears", fromSlot: "BE", toSlot: "G" },
     { playerId: 6606, name: "Damian Lillard", fromSlot: "G", toSlot: "BE" },
@@ -324,7 +333,7 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
     expect(text).toContain("Re-approving posts");
     expect(text).toContain("Computed−87.8From box scores");
     expect(text).toContain("Re-approve · −87.8");
-    expect(text).toContain("Adjustment only, by hand");
+    expect(text).toContain("Settle by hand");
   });
 
   it("shows the change that would be sent now beside the one the manager confirmed", () => {
@@ -383,6 +392,7 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
             breakdown: [
               { name: "Jeremiah Fears", day: 9, tenths: 52, why: "replacement_on_bench" },
             ],
+            adjustment: { ...view().adjustment, computedTenths: 52 },
           }
         )
       )
@@ -390,13 +400,6 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
 
     expect(text).toContain("On the bench, after the request");
     expect(text).not.toContain("you asked");
-  });
-
-  it("opens the adjustment-only form ticked, with the adjustment it records", () => {
-    const html = render(reviewing("adjustment_held_rules"), { form: "complete-adjustment" });
-
-    expect(html).toMatch(/name="adjustmentOnly"[^>]*checked=""/);
-    expect(textOf(html)).toContain("Adjustment−31.0");
   });
 
   it("keeps the override form open with its error", () => {
@@ -420,6 +423,30 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
 
     expect(textOf(html)).toContain("Set their adjustment to 0.0 (now −31.0). The lineup stays");
     expect(elementsWithClass(html, "copyval")).toHaveLength(1);
+  });
+
+  it("sends the commissioner to the later swap that counts this one, with no Reverse yet", () => {
+    const html = render(
+      view(
+        { status: "completed", finalAdjustmentTenths: -310 },
+        {
+          actions: [],
+          approval: null,
+          sends: null,
+          reverseFirst: {
+            requestId: "later",
+            injuredName: "Jeremiah Fears",
+            replacementName: "Pelle Larsson",
+          },
+        }
+      )
+    );
+
+    expect(linksIn(html).map(({ href }) => href)).toContain("/commish/requests/later");
+    expect(textOf(html)).toContain(
+      "Larsson in for Fears came later and counts this adjustment. Take that one back first."
+    );
+    expect(textOf(html)).not.toContain("Mark reversed");
   });
 
   it("says a done request with no adjustment has nothing to take back", () => {
@@ -453,6 +480,65 @@ describe("the detail's forms and amounts, in their words", () => {
     expect(text).toContain("Adjustment only: the lineup wasn't changed on ESPN");
   });
 
+  it("opens on the day its amount is for, and gives the amount each answer records", () => {
+    const html = render(view({ requestDay: 8 }), { form: "complete" });
+
+    expect(html).toMatch(/<option value="9" selected="">/);
+    expect(textOf(html)).toMatch(/Adjustment from \w+ \w+ \d+−31\.0Adjustment only−12\.0/);
+  });
+
+  it("lists the matchup's own days, however long after the request it opens", () => {
+    const days = Array.from({ length: 10 }, (_, index) => 121 + index);
+    const adjustment = { ...view().adjustment, days, effectiveDay: 130 };
+    const html = render(view({ requestDay: 121 }, { adjustment }), { form: "complete" });
+
+    expect(html).toMatch(/<option value="130" selected="">/);
+    expect(html).not.toContain('value="131"');
+  });
+
+  it("gives no amount to record while ESPN's week can't give one", () => {
+    const unread = { days: null, effectiveDay: null, adjustmentOnlyTenths: null };
+    const adjustment = { ...view().adjustment, ...unread };
+    const text = textOf(render(view({}, { adjustment }), { form: "complete" }));
+
+    expect(text).toMatch(/Adjustment from [\w ]+—Adjustment only—/);
+  });
+
+  it("calls an unknown amount neither none nor zero", () => {
+    const adjustment = { ...view().adjustment, computedTenths: null };
+    const text = textOf(render(view({}, { adjustment }), { form: "override" }));
+
+    expect(text).toContain("Computed: —");
+  });
+
+  it("shows lines only under the amount they add up to", () => {
+    const why = "injured_credited_before_swap" as const;
+    const breakdown = [{ day: 8, name: "Damian Lillard", tenths: -310, why }];
+    const shown = (overrideTenths: number | null) => {
+      const adjustment = { ...view().adjustment, overrideTenths };
+      return textOf(render(view({}, { breakdown, adjustment })));
+    };
+
+    expect(shown(null)).toContain("Forfeited while starting");
+    expect(shown(-250)).not.toContain("Forfeited while starting");
+  });
+
+  it("lists no adjustment among what approving sends when none is owed", () => {
+    const sends = { ...view().sends!, amountTenths: 0, sideAfterTenths: 0 };
+
+    expect(textOf(render(view({}, { sends })))).not.toContain("Posts publicly");
+  });
+
+  it("asks no day for a lineup InjurySub read back on ESPN", () => {
+    const done = { lineupState: "verified", effectiveDay: 9 } as const;
+    const html = render(view(done), { form: "complete" });
+
+    expect(html).not.toContain('name="effectiveDay"');
+    expect(html).not.toContain('name="adjustmentOnly"');
+    expect(textOf(html)).toMatch(/Adjustment from \w+ \w+ \d+−31\.0/);
+    expect(textOf(html)).not.toContain("Adjustment only");
+  });
+
   it("asks the override's amount, with the computed one kept (FS-DETAIL-13)", () => {
     const text = textOf(render(view(), { form: "override" }));
 
@@ -469,7 +555,14 @@ describe("the detail's forms and amounts, in their words", () => {
         view(
           { status: "completed", finalAdjustmentTenths: -250 },
           {
-            adjustment: { computedTenths: -310, overrideTenths: -250, appliedTenths: -250 },
+            adjustment: {
+              computedTenths: -310,
+              overrideTenths: -250,
+              appliedTenths: -250,
+              effectiveDay: null,
+              days: null,
+              adjustmentOnlyTenths: null,
+            },
             actions: ["reverse"],
             approval: null,
             sends: null,

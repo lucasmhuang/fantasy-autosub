@@ -79,7 +79,7 @@ describe("confirmButtonLabel", () => {
 });
 
 describe("afterYouConfirm", () => {
-  const base = { amount: "−87.8", owed: true, rulesHeld: false, chained: false };
+  const base = { amount: "−87.8", owed: true, rulesHeld: false, unknown: false };
 
   it("says what happens on ESPN for each route and swap", () => {
     // Copy table 2, B: the lineup rows above show every move, so the line doesn't repeat them.
@@ -101,12 +101,12 @@ describe("afterYouConfirm", () => {
     );
   });
 
-  it("leaves the adjustment to the commissioner when the starter came in through an earlier swap", () => {
-    const chained = { ...base, chained: true, edit: DIRECT };
-    expect(afterYouConfirm({ ...chained, route: "now" }, "Sam")).toBe(
+  it("leaves the adjustment to the commissioner when an earlier swap leaves it unknown", () => {
+    const unknown = { ...base, unknown: true, edit: DIRECT };
+    expect(afterYouConfirm({ ...unknown, route: "now" }, "Sam")).toBe(
       "The swap goes to ESPN now. Sam sets the adjustment."
     );
-    expect(afterYouConfirm({ ...chained, owed: false, route: "now" }, "Sam")).toBe(
+    expect(afterYouConfirm({ ...unknown, owed: false, route: "now" }, "Sam")).toBe(
       "The swap goes to ESPN now. Sam sets the adjustment."
     );
     expect(confirmButtonLabel("now", null, "Sam")).toBe("Confirm swap");
@@ -193,11 +193,14 @@ describe("weekStrip", () => {
 });
 
 describe("adjustmentKind", () => {
-  it("maps every projection line to the panel's kind", () => {
-    expect(adjustmentKind("injured_credited_before_swap")).toBe("start");
-    expect(adjustmentKind("earlier_credit_forfeited")).toBe("credit");
-    expect(adjustmentKind("replacement_after_request")).toBe("after");
-    expect(adjustmentKind("replacement_on_bench")).toBe("bench");
-    expect(adjustmentKind("replacement_before_request")).toBe("before");
+  it.each([
+    ["injured_credited_before_swap", -205, "start"],
+    ["earlier_credit_forfeited", -63, "credit"],
+    ["earlier_credit_forfeited", 57, "returned"],
+    ["replacement_after_request", 177, "after"],
+    ["replacement_on_bench", 90, "bench"],
+    ["replacement_before_request", -30, "before"],
+  ] as const)("gives a %s line of %i the panel's kind %s", (why, tenths, kind) => {
+    expect(adjustmentKind({ why, tenths })).toBe(kind);
   });
 });

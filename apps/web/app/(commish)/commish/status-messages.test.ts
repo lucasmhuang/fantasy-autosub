@@ -76,8 +76,7 @@ describe("renderCommissionerStatus", () => {
 
   it("names the step a chained request needs, in the glossary's words", () => {
     const body = renderCommissionerStatus("override_needed")?.body;
-    expect(body).toContain("earlier request");
-    expect(body).toContain("settle it by hand");
+    expect(body).toContain("Set an override first");
     expect(renderCommissionerStatus("week_moved_on")?.body).toContain("Set an override first");
   });
 

@@ -24,6 +24,7 @@ type Ready = Extract<ManualSteps, { status: "ready" }>;
 const ready = (overrides: Partial<Ready> = {}): Ready => ({
   status: "ready",
   readAt: t,
+  effectiveDay: request.requestDay,
   lineupMoves: [
     { playerId: 7, name: "Aaron Nesmith", fromSlot: "BE", toSlot: "F" },
     { playerId: 6606, name: "Jaylen Brown", fromSlot: "F", toSlot: "BE" },
@@ -109,10 +110,19 @@ describe("byHandWords", () => {
     const tooLong = words(
       ready({ adjustment: { ...ready().adjustment!, reason: null, reasonTooLong: true } })
     );
-    const held = words(ready({ adjustment: null, heldForEarlier: { earlierRequestId: "e1" } }));
+    const earlier = {
+      requestId: "e1",
+      injuredName: "Jayson Tatum",
+      replacementName: "Jaylen Brown",
+      settled: false,
+    };
+    const held = words(ready({ adjustment: null, heldForEarlier: earlier }));
+    const setByHand = words(
+      ready({ adjustment: null, heldForEarlier: { ...earlier, settled: true } })
+    );
 
     expect(none.kind === "steps" && none.notes).toEqual([
-      { tone: "stop", text: "No adjustment: Brown hadn't played this week before the request." },
+      { tone: "stop", text: "No adjustment is owed." },
     ]);
     expect(tooLong.kind === "steps" && tooLong.notes).toEqual([
       {
@@ -121,9 +131,12 @@ describe("byHandWords", () => {
       },
     ]);
     expect(tooLong.kind === "steps" && tooLong.steps[2]?.value).toBeUndefined();
-    expect(held.kind === "steps" && held.notes[0]?.text).toBe(
-      "Nesmith came in through an earlier request this week, so the adjustment can't be computed. Set an override first."
-    );
+    expect(held.kind === "steps" && held.notes[0]).toEqual({
+      tone: "stop",
+      request: { requestId: "e1", name: "Brown in for Tatum" },
+      text: "moved the same player and isn't settled. Settle it first, or set an override.",
+    });
+    expect(setByHand.kind === "steps" && setByHand.notes[0]?.text).toContain("can't be counted");
   });
 
   it("says ESPN couldn't be read, or has moved past the matchup", () => {
@@ -138,12 +151,44 @@ describe("byHandWords", () => {
       deltaTenths: -194,
     });
     expect(moved.kind === "steps" && moved.notes[0]?.text).toBe(
-      "ESPN is past this week, so only the adjustment can go on. To change it, set an override first."
+      "ESPN is past this week, so only the adjustment can go on."
     );
     expect(moved.kind === "steps" && moved.steps[0]).toEqual({
       title: "Adjustment on ESPN's Scoreboard",
       text: "Open Matchup 4, then Adjust Scoring on Half-Court Heroes' pairing, and add this request's −19.4 to the adjustment already there.",
     });
+  });
+
+  it("dates the lineup by the day its amount is for, not the day it was asked", () => {
+    const later = words(ready({ effectiveDay: request.requestDay + 1 }));
+
+    expect(later.kind === "steps" && later.steps[0]?.title).toBe(
+      "Lineup, Half-Court Heroes, Thu Nov 12"
+    );
+  });
+
+  it("asks no day in the last step for a lineup InjurySub read back", () => {
+    const verified = { ...request, lineupState: "verified" as const };
+    const done = byHandWords(
+      { steps: ready(), request: verified, team: "Half-Court Heroes" },
+      reading
+    );
+
+    expect(done.kind === "steps" && done.steps.at(-1)).toEqual({ title: "Then settle it here" });
+  });
+
+  it("asks for an override once ESPN is past the matchup with no amount computed", () => {
+    const moved = words({
+      status: "unavailable",
+      reason: "week_moved_on",
+      readAt: t,
+      deltaTenths: null,
+    });
+
+    expect(moved.kind === "steps" && moved.notes[0]?.text).toContain("Set an override first");
+    expect(moved.kind === "steps" && moved.steps.map(({ title }) => title)).toEqual([
+      "Then settle it here",
+    ]);
   });
 
   it("has nothing to do by hand for a request that doesn't wait on the commissioner", () => {

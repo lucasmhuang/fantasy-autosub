@@ -1,5 +1,6 @@
 import { formatRecentMoment, slotLabel, teamName } from "@injurysub/domain";
 import { LineupChanges, ManualSteps, Note, Notice } from "@injurysub/ui";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { RequestDetailView } from "../../lib/server/commish";
 import { faceImageProps } from "../../lib/server/images";
@@ -43,6 +44,16 @@ export function ByHand({ detail, reading }: { detail: Found; reading: Reading })
           ? undefined
           : words.notes.map((note) => (
               <Note key={note.text} kind={note.tone}>
+                {note.request && (
+                  <>
+                    <Link
+                      className="underline"
+                      href={`/commish/requests/${note.request.requestId}`}
+                    >
+                      {note.request.name}
+                    </Link>{" "}
+                  </>
+                )}
                 {note.text}
               </Note>
             ))

@@ -187,6 +187,7 @@ describe("reviveRequestView", () => {
       matchupPeriodId: 2,
       adjustmentTenths: -126,
       adjustmentIsFinal: false,
+      overridden: false,
       effectiveDay: null,
       rehearsal: false,
     },

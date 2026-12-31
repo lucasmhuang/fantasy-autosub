@@ -1,12 +1,16 @@
 import {
   type AlertEmailState,
+  type DatabaseExecutor,
   describeFailure,
+  type EarlierSwapRecord,
+  findLaterSwapCounting,
   findRequestAlertEmailState,
   findTeamManagerName,
   findUserDisplayName,
   getEspnAccess,
   getRequestDetail,
   isDatabaseQueryError,
+  listEarlierSwaps,
   listTeamNames,
   NEEDS_THE_COMMISSIONER,
   type RequestDetail,
@@ -28,7 +32,10 @@ import {
   type RequestSnapshotPhase,
   requestAmountTenths,
   type SubRequestStatus,
+  type SwapAdjustment,
+  swapAdjustment,
   toTenths,
+  type UnknownEarlierSwap,
   type WriteGate,
   writeGateFor,
 } from "@injurysub/domain";
@@ -36,23 +43,31 @@ import type { MatchupSide, TeamWeekRead } from "@injurysub/espn";
 import { z } from "zod";
 import { type EspnUnavailable, readTeamWeek } from "./board";
 import type { CommissionerAction } from "./commish-actions";
-import { amountToApprove, earlierCreditOf, heldAmountOf } from "./commish-approval";
+import { amountToApprove, heldAmountOf } from "./commish-approval";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
 import { type ReviewFacts, reviewFactsOf } from "./queue";
 import { requestMoves } from "./request-moves";
-import { type BreakdownLine, breakdownOf, namedMoves, REQUEST_ID } from "./request-view";
+import {
+  type BreakdownLine,
+  breakdownOf,
+  namedLines,
+  namedMoves,
+  REQUEST_ID,
+} from "./request-view";
 import type { Attestation } from "./requests";
 
 export type ManualSteps =
   | { status: "not_needed" }
-  // When ESPN was read, or the read failed (FM-DETAIL-1); past its matchup, this request's own
-  // amount, which the commissioner adds to what ESPN already holds (FM-DETAIL-3).
+  // When ESPN was read, or the read failed (FM-DETAIL-1); past its matchup, the commissioner's
+  // override, which they add to what ESPN already holds (FM-DETAIL-3); null until they set one.
   | { status: "unavailable"; reason: "espn_unreachable"; readAt: Date }
-  | { status: "unavailable"; reason: "week_moved_on"; readAt: Date; deltaTenths: number }
+  | { status: "unavailable"; reason: "week_moved_on"; readAt: Date; deltaTenths: number | null }
   | {
       status: "ready";
       readAt: Date;
+      // ESPN's day its lineup change took effect, or would now, which its amount is for.
+      effectiveDay: number;
       lineupMoves: NamedMove[];
       // The swap no longer fits ESPN's lineup: where the starter is now (FM-DETAIL-2).
       lineupNoLongerFits: { starterSlot: string } | null;
@@ -60,9 +75,9 @@ export type ManualSteps =
       lineupDoneAt: Date | null;
       // The edit confirmed, when it differs from the one the lineup now gives (Dec-D29b).
       confirmedMoves: NamedMove[] | null;
-      // A20: the starter came in through this earlier request, so the amount is the commissioner's
-      // to work out; no amount is offered until their override is set.
-      heldForEarlier: { earlierRequestId: string } | null;
+      // The earlier swap that leaves this one's amount unknown: none is offered until that one
+      // settles or the commissioner sets an override.
+      heldForEarlier: UnknownEarlierSwap | null;
       // Where ESPN's Scoreboard shows it: the matchup period's number and the team's name now.
       adjustment: {
         matchupPeriodId: number;
@@ -110,6 +125,8 @@ export type RequestDetailView =
       // A done request's side on ESPN now and the value that takes its amount back off
       // (FS-DETAIL-15); null when not done, or when ESPN can't show the matchup.
       reversal: { currentTenths: number; enterTenths: number; appliedTenths: number } | null;
+      // The later swap whose adjustment counts this one's, to take back before it.
+      reverseFirst: Pick<SubRequestRecord, "requestId" | "injuredName" | "replacementName"> | null;
     };
 
 export type ApprovalSends = {
@@ -129,6 +146,11 @@ export type ApprovalOffer = {
 // Q8: the computed amount, any override beside it, and the amount applied once it's done.
 export type AdjustmentFigures = {
   computedTenths: number | null;
+  // While it waits, from ESPN's week now: the first day the computed amount counts the replacement
+  // as starting, the days he could have, and the amount if ESPN's lineup is never changed.
+  effectiveDay: number | null;
+  days: number[] | null;
+  adjustmentOnlyTenths: number | null;
   overrideTenths: number | null;
   appliedTenths: number | null;
 };
@@ -160,9 +182,8 @@ const filedSchema = z.object({
 export async function loadRequestDetail(input: { requestId: string }): Promise<RequestDetailView> {
   if (!REQUEST_ID.test(input.requestId)) return { status: "not_found" };
   const stored = await readStored(input.requestId);
-  if (stored === "unavailable") return { status: "unavailable" };
-  const { detail, access, allowlist, names, alertEmail } = stored;
-  if (detail === null) return { status: "not_found" };
+  if (stored === "unavailable" || stored === "not_found") return { status: stored };
+  const { detail, access, allowlist, names, alertEmail, earlier, reverseFirst } = stored;
   // A test run on team 1 has its own page (S20).
   if (detail.request.kind === "proving") return { status: "proving" };
   const { request, snapshots, events } = detail;
@@ -173,7 +194,12 @@ export async function loadRequestDetail(input: { requestId: string }): Promise<R
       : null;
   const week = read === null || "status" in read ? null : read;
   const gate = writeGateFor(allowlist, request.teamId);
-  const approval = approvalOffer(allowedNow(request, gate, week), request, events, week);
+  const allowed = allowedNow(request, gate, week);
+  const approval = approvalOffer(allowed, request, events, week, earlier);
+  const amount =
+    week !== null && NEEDS_THE_COMMISSIONER.includes(request.status)
+      ? adjustmentNow(week, request, earlier)
+      : null;
   return {
     status: "found",
     request,
@@ -181,9 +207,9 @@ export async function loadRequestDetail(input: { requestId: string }): Promise<R
     blockedSince:
       espnBlockFor(request.status, access?.state ?? null) === null ? null : (access?.since ?? null),
     facts: request.status === "needs_review" ? reviewFactsOf(detail) : null,
-    actions: commissionerActionsFor(request, gate, week, approval),
+    actions: commissionerActionsFor(allowed, approval, reverseFirst !== null),
     approval,
-    breakdown: breakdownOf(request, snapshots),
+    breakdown: breakdownNow(detail, amount),
     events: events.map(({ eventType, actorType, createdAt, payload }) => ({
       eventType,
       actorType,
@@ -195,10 +221,12 @@ export async function loadRequestDetail(input: { requestId: string }): Promise<R
     instructions: manualStepsFor(
       detail,
       NEEDS_THE_COMMISSIONER.includes(request.status) ? read : null,
+      amount,
       new Date()
     ),
     reversal: reversalOf(request, week),
-    adjustment: adjustmentFiguresOf(request, events),
+    reverseFirst,
+    adjustment: adjustmentFiguresOf(request, events, amount),
     filing: filingOf(request, events),
     names: { ...names, team: names.team ?? week?.lineup.teamName ?? null },
     alertEmail,
@@ -231,8 +259,7 @@ async function readStored(requestId: string) {
   try {
     const { db } = getWebDatabaseConnection();
     const detail = await getRequestDetail(db, requestId);
-    if (detail === null)
-      return { detail, access: null, allowlist: [], names: NO_NAMES, alertEmail: UNKNOWN_EMAIL };
+    if (detail === null) return "not_found" as const;
     const access = await getEspnAccess(db);
     const allowlist = (await readLeagueSettings(db)).writeAllowlist;
     const { request } = detail;
@@ -244,7 +271,16 @@ async function readStored(requestId: string) {
     const alertEmail = NEEDS_THE_COMMISSIONER.includes(request.status)
       ? await findRequestAlertEmailState(db, request.requestId)
       : UNKNOWN_EMAIL;
-    return { detail, access, allowlist, names: { team: team?.name ?? null, manager }, alertEmail };
+    const { earlier, reverseFirst } = await swapsAround(db, request);
+    return {
+      detail,
+      access,
+      allowlist,
+      names: { team: team?.name ?? null, manager },
+      alertEmail,
+      earlier,
+      reverseFirst,
+    };
   } catch (error) {
     if (!isDatabaseQueryError(error)) throw error;
     logFailure(error, "request_detail");
@@ -252,18 +288,77 @@ async function readStored(requestId: string) {
   }
 }
 
-// Once completed by hand, the computed amount is the one worked out for the effective day.
+// The swaps this request's amount counts, and, once it's done, the first later one counting it.
+async function swapsAround(db: DatabaseExecutor, request: SubRequestRecord) {
+  const earlier = await listEarlierSwaps(db, { ...request, before: request.createdAt });
+  const reversible = REVERSIBLE.includes(request.status);
+  return { earlier, reverseFirst: reversible ? await findLaterSwapCounting(db, request) : null };
+}
+
+// A waiting request's amount from ESPN now: for the day its swap took effect, or today while it can
+// still. A swap found on ESPN without a readback took effect the first day ESPN shows the
+// replacement active. Null once ESPN's week is past the request's.
+function adjustmentNow(
+  read: TeamWeekRead,
+  request: SubRequestRecord,
+  earlier: readonly EarlierSwapRecord[]
+): AmountNow | null {
+  if (read.week.matchupPeriodId !== request.matchupPeriodId) return null;
+  const firstActive = read.days.find(
+    (day) =>
+      day.scoringPeriodId >= request.requestDay &&
+      day.players.some((each) => each.playerId === request.replacementPlayerId && each.active)
+  )?.scoringPeriodId;
+  const { scoringPeriodIds, todayScoringPeriodId } = read.week;
+  // ESPN's day runs on past the season's last matchup, when no lineup can change any more.
+  const today = scoringPeriodIds.includes(todayScoringPeriodId) ? todayScoringPeriodId : null;
+  const effectiveDay = request.effectiveDay ?? firstActive ?? today;
+  return {
+    effectiveDay,
+    days: scoringPeriodIds.filter((day) => day >= request.requestDay),
+    swapped:
+      effectiveDay === null ? null : swapAdjustment({ read, request, effectiveDay, earlier }),
+    unswapped: swapAdjustment({ read, request, effectiveDay: null, earlier }),
+  };
+}
+
+type AmountNow = {
+  effectiveDay: number | null;
+  days: number[];
+  swapped: SwapAdjustment | null;
+  unswapped: SwapAdjustment;
+};
+
+// While a request waits, the lines behind the amount from ESPN now; else those it kept.
+function breakdownNow(
+  { request, snapshots }: RequestDetail,
+  now: AmountNow | null
+): BreakdownLine[] {
+  if (now === null) return breakdownOf(request, snapshots);
+  return now.swapped?.ok ? namedLines(request, now.swapped.lines) : [];
+}
+
+// Once completed by hand, the computed amount is the one worked out for the effective day; while
+// it waits, the one from ESPN now, or none when an earlier swap leaves it unknown.
 function adjustmentFiguresOf(
   request: SubRequestRecord,
-  events: RequestDetail["events"]
+  events: RequestDetail["events"],
+  now: AmountNow | null
 ): AdjustmentFigures {
+  const projected = request.projectedAdjustmentTenths;
+  const tenthsOf = (amount: SwapAdjustment | null) => (amount?.ok ? amount.totalTenths : null);
   const completion = completionSchema.safeParse(
     events.findLast((event) => event.eventType === "completed_manually")?.payload
   );
   return {
     computedTenths: completion.success
       ? completion.data.computedTenths
-      : request.projectedAdjustmentTenths,
+      : now === null
+        ? projected
+        : tenthsOf(now.swapped),
+    effectiveDay: now?.effectiveDay ?? null,
+    days: now?.days ?? null,
+    adjustmentOnlyTenths: now === null ? null : tenthsOf(now.unswapped),
     overrideTenths: request.overrideAdjustmentTenths,
     appliedTenths: request.finalAdjustmentTenths,
   };
@@ -318,7 +413,8 @@ function approvalOffer(
   allowed: RequestActionType[],
   request: SubRequestRecord,
   events: RequestDetail["events"],
-  week: TeamWeekRead | null
+  week: TeamWeekRead | null,
+  earlier: readonly EarlierSwapRecord[]
 ): ApprovalOffer | null {
   const overrideTenths = request.overrideAdjustmentTenths;
   if (allowed.includes("reapprove")) {
@@ -326,21 +422,21 @@ function approvalOffer(
     return held === null ? null : { action: "reapprove", computedTenths: held, overrideTenths };
   }
   if (!allowed.includes("approve") || week === null) return null;
-  const computed = amountToApprove(week, request);
+  const computed = amountToApprove(week, request, earlier);
   return computed === null ? null : { action: "approve", computedTenths: computed, overrideTenths };
 }
 
-// An approval is listed only with its amount, which its form carries.
+// An approval is listed only with its amount, which its form carries; a reversal only once no
+// later swap counts this one's adjustment.
 function commissionerActionsFor(
-  request: SubRequestRecord,
-  writeGate: WriteGate,
-  week: TeamWeekRead | null,
-  approval: ApprovalOffer | null
+  allowed: RequestActionType[],
+  approval: ApprovalOffer | null,
+  countedLater: boolean
 ): CommissionerAction[] {
-  const allowed = allowedNow(request, writeGate, week);
   return COMMISSIONER_ACTIONS.filter(({ domain }) => allowed.includes(domain))
     .map(({ action }) => action)
-    .filter((action) => !isApproval(action) || approval?.action === action);
+    .filter((action) => !isApproval(action) || approval?.action === action)
+    .filter((action) => action !== "reverse" || !countedLater);
 }
 
 function isApproval(action: CommissionerAction): boolean {
@@ -352,19 +448,21 @@ function isApproval(action: CommissionerAction): boolean {
 function manualStepsFor(
   { request, snapshots, events }: RequestDetail,
   read: TeamWeekRead | EspnUnavailable | null,
+  amount: AmountNow | null,
   now: Date
 ): ManualSteps {
   if (read === null) return { status: "not_needed" };
   if ("status" in read) return { status: "unavailable", reason: "espn_unreachable", readAt: now };
   const readAt = new Date(read.meta.readAt);
-  // A20: held for an earlier credit, no amount is offered until the commissioner sets one.
-  const heldForEarlier = earlierCreditOf(events);
-  const projected = heldForEarlier === null ? (request.projectedAdjustmentTenths ?? 0) : 0;
-  const delta = request.overrideAdjustmentTenths ?? projected;
+  const { overrideAdjustmentTenths } = request;
   const side = requestSideNow(read, request);
-  if (side === null) {
-    return { status: "unavailable", reason: "week_moved_on", readAt, deltaTenths: delta };
+  const { swapped = null, effectiveDay = null } = amount ?? {};
+  if (side === null || swapped === null || effectiveDay === null) {
+    const deltaTenths = overrideAdjustmentTenths;
+    return { status: "unavailable", reason: "week_moved_on", readAt, deltaTenths };
   }
+  const delta = overrideAdjustmentTenths ?? (swapped.ok ? swapped.totalTenths : 0);
+  const unknown = !swapped.ok && swapped.reason === "earlier_swap_unknown" ? swapped.earlier : null;
   const lineupDone = request.lineupState === "verified";
   const moves = lineupDone ? [] : lineupMovesNow(read, request);
   const steps = buildManualInstructions({
@@ -383,7 +481,8 @@ function manualStepsFor(
       moves === null ? { starterSlot: slotOf(read, request.injuredPlayerId) } : null,
     lineupDoneAt: lineupDone ? lastEventAt(events, "lineup_verified") : null,
     confirmedMoves: confirmedBeside(read, steps.lineupMoves, snapshots),
-    heldForEarlier,
+    effectiveDay,
+    heldForEarlier: overrideAdjustmentTenths === null ? unknown : null,
     adjustment: adjustmentStepOf(steps.adjustment, side, read, delta),
   };
 }
@@ -452,7 +551,6 @@ function confirmedBeside(
   return confirmed.map((move) => namedMove(read, move));
 }
 
-const NO_NAMES = { team: null, manager: null };
 const REVERSIBLE: readonly SubRequestStatus[] = ["completed", "completed_manually"];
 
 function reversalOf(

@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import {
   appendEvent,
   describeFailure,
+  findLaterSwapCounting,
   getRequestDetail,
   insertSnapshot,
   isDatabaseQueryError,
+  listEarlierSwaps,
   type NewSubRequestEvent,
   type NewSubRequestSnapshot,
   type RequestDetail,
@@ -14,10 +16,11 @@ import {
   transitionRequest,
 } from "@injurysub/db";
 import {
-  type AdjustmentResult,
+  type AdjustmentLine,
   hasMatchupEnded,
   type RequestActionType,
   type RequestEventType,
+  swapAdjustment,
   type TransitionRefusal,
   type TransitionResult,
   toTenths,
@@ -26,7 +29,7 @@ import {
 } from "@injurysub/domain";
 import type { TeamWeekRead } from "@injurysub/espn";
 import { readTeamWeek } from "./board";
-import { approval, earlierCreditOf, reapproval, recomputed } from "./commish-approval";
+import { approval, reapproval } from "./commish-approval";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
 import { REQUEST_ID } from "./request-view";
@@ -58,6 +61,7 @@ export type CommissionerActionResult = {
     | "espn_unreachable"
     | "week_moved_on"
     | "override_needed"
+    | "later_swap_first"
     | "unavailable";
 };
 
@@ -199,7 +203,9 @@ async function changeFor(
 ): Promise<Change | CommissionerActionResult> {
   switch (input.action) {
     case "approve":
-      return read === null ? { status: "espn_unreachable" } : approval(input, request, read);
+      return read === null
+        ? { status: "espn_unreachable" }
+        : approval(input, request, read, await earlierSwapsOf(request));
     case "reapprove":
       return reapproval(input, request, events);
     case "reject":
@@ -207,12 +213,17 @@ async function changeFor(
     case "override":
       return overrideOf(input.form, request);
     case "complete":
-      return request.kind === "proving"
-        ? provingPutBack()
-        : manualCompletion(input, request, events);
+      return request.kind === "proving" ? provingPutBack() : manualCompletion(input, request);
     case "reverse":
-      return reversal(request);
+      return (await findLaterSwapCounting(getWebDatabaseConnection().db, request)) === null
+        ? reversal(request)
+        : { status: "later_swap_first" };
   }
+}
+
+function earlierSwapsOf(request: SubRequestRecord) {
+  const { db } = getWebDatabaseConnection();
+  return listEarlierSwaps(db, { ...request, before: request.createdAt });
 }
 
 // Q7: the manager sees the reason.
@@ -264,18 +275,18 @@ function reversal(request: SubRequestRecord): Change {
 
 // Q9, Q11: the adjustment recomputed for the effective day the commissioner gives, or, for an
 // adjustment-only settlement, as if the swap never took effect (A2's null day), from ESPN's day
-// lines now. An override, when set, is the amount applied.
+// lines now. An override, when set, is the amount applied, and the only one while an earlier swap
+// can't be read.
 async function manualCompletion(
   input: ActionInput,
-  request: SubRequestRecord,
-  events: RequestDetail["events"]
+  request: SubRequestRecord
 ): Promise<Change | CommissionerActionResult> {
-  // A20: held for an earlier credit, the amount is the commissioner's to work out and set first.
-  if (earlierCreditOf(events) !== null && request.overrideAdjustmentTenths === null) {
-    return { status: "override_needed" };
-  }
-  const adjustmentOnly = input.form.get("adjustmentOnly") === "1";
-  const effectiveDay = adjustmentOnly ? null : Number(input.form.get("effectiveDay"));
+  // A lineup InjurySub read back on ESPN took effect that day, whatever the form says.
+  const verifiedDay = request.lineupState === "verified" ? request.effectiveDay : null;
+  const adjustmentOnly = verifiedDay === null && input.form.get("adjustmentOnly") === "1";
+  const effectiveDay = adjustmentOnly
+    ? null
+    : (verifiedDay ?? Number(input.form.get("effectiveDay")));
   if (effectiveDay !== null && !Number.isSafeInteger(effectiveDay))
     return { status: "invalid_form" };
   const read = await readTeamWeek(request.teamId);
@@ -284,16 +295,19 @@ async function manualCompletion(
     return completionByOverride(request, effectiveDay, adjustmentOnly);
   }
 
-  const computed = recomputed(read, request, effectiveDay);
-  if (!computed.ok) return { status: "invalid_form" };
-  const finalTenths = request.overrideAdjustmentTenths ?? computed.totalTenths;
+  const earlier = await earlierSwapsOf(request);
+  const result = swapAdjustment({ read, request, effectiveDay, earlier });
+  if (!result.ok && result.reason !== "earlier_swap_unknown") return { status: "invalid_form" };
+  const computed = result.ok ? result : null;
+  const finalTenths = request.overrideAdjustmentTenths ?? computed?.totalTenths;
+  if (finalTenths === undefined) return { status: "override_needed" };
   return {
     patch: { effectiveDay, finalAdjustmentTenths: finalTenths, ...DONE_ON_ESPN },
     eventType: "completed_manually",
     payload: {
       effectiveDay,
       adjustmentOnly,
-      computedTenths: computed.totalTenths,
+      computedTenths: computed?.totalTenths ?? null,
       overrideTenths: request.overrideAdjustmentTenths,
     },
     snapshot: completionSnapshot(read, input.now, computed),
@@ -344,11 +358,12 @@ function completionByOverride(
   };
 }
 
-// What ESPN showed when the commissioner recorded the completion, with the amount computed from it.
+// What ESPN showed when the commissioner recorded the completion, with the amount computed from it,
+// if one could be.
 function completionSnapshot(
   read: TeamWeekRead,
   now: Date,
-  computed: Extract<AdjustmentResult, { ok: true }>
+  computed: { totalTenths: number; lines: AdjustmentLine[] } | null
 ): NewSubRequestSnapshot {
   return {
     snapshotId: randomUUID(),
@@ -359,7 +374,9 @@ function completionSnapshot(
       lineup: read.lineup,
       matchup: read.matchup,
       days: read.days,
-      computed: { totalTenths: computed.totalTenths, lines: computed.lines },
+      ...(computed === null
+        ? {}
+        : { computed: { totalTenths: computed.totalTenths, lines: computed.lines } }),
     },
   };
 }

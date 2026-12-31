@@ -5,15 +5,16 @@ import {
   createRequest,
   type DatabaseExecutor,
   describeFailure,
+  type EarlierSwapRecord,
   findActiveCommissioner,
   findActiveRequest,
-  findEarlierCreditingRequest,
   findTeamManagerName,
   findTeamName,
   getRequestDetail,
   isDatabaseQueryError,
   type LeagueSettings,
   listActiveTeamRequests,
+  listEarlierSwaps,
   type NewSubRequest,
   readLeagueSettings,
   type SubRequestRecord,
@@ -22,8 +23,6 @@ import {
 } from "@injurysub/db";
 import {
   type AdjustmentLine,
-  type AdjustmentResult,
-  computeAdjustment,
   type DesignationStatus,
   evaluateRequest,
   isMatchupWeekOver,
@@ -32,14 +31,16 @@ import {
   type LineupEdit,
   type LineupMove,
   planRecord,
-  playerDayPoints,
   type RequestEvaluation,
   type RequestRefusalReason,
   type RoutedRequest,
   routeRequest,
   type SubRequestStatus,
+  type SwapAdjustment,
+  swapAdjustment,
   toTenths,
   transition,
+  type UnknownEarlierSwap,
 } from "@injurysub/domain";
 import { type AlertSituation, buildCommissionerOutboxEmail } from "@injurysub/email";
 import { EspnError, type LineupPlayer, type Matchup, type TeamWeekRead } from "@injurysub/espn";
@@ -52,6 +53,7 @@ import {
   type ReadyRoute,
   readTeamWeek,
   readyRouteFor,
+  type TeamSwaps,
 } from "./board";
 import { getWebDatabaseConnection } from "./db";
 import { getWebEspn } from "./espn";
@@ -404,31 +406,30 @@ export function dayTenths(read: TeamWeekRead, playerId: number, day: number): nu
 }
 
 // The adjustment if ESPN applied the swap on the request's own day (E = d): the projection until
-// ESPN shows the effective day (R2). Chained credits (A20) aren't known at Confirm in 5a.
-export function projectAdjustment(
+// ESPN shows the effective day (R2).
+function projectAdjustment(
   read: TeamWeekRead,
-  injuredId: number,
-  replacementId: number,
-  at: { requestDay: number; tenthsAtRequest: number } = {
-    requestDay: read.week.todayScoringPeriodId,
-    tenthsAtRequest: dayTenths(read, replacementId, read.week.todayScoringPeriodId),
-  }
-): AdjustmentResult {
-  const { requestDay, tenthsAtRequest } = at;
-  return computeAdjustment({
-    matchupDays: [...read.week.scoringPeriodIds],
-    requestDay,
-    effectiveDay: requestDay,
-    injured: {
-      playerId: injuredId,
-      creditedDays: playerDayPoints(read.days, injuredId, true),
-      earlierCredits: [],
-    },
-    replacement: {
-      playerId: replacementId,
-      days: playerDayPoints(read.days, replacementId, false),
-      tenthsAtRequest,
-    },
+  ids: { injuredId: number; replacementId: number },
+  at: { requestDay: number; tenthsAtRequest: number },
+  earlier: readonly EarlierSwapRecord[]
+): SwapAdjustment {
+  const request = {
+    injuredPlayerId: ids.injuredId,
+    replacementPlayerId: ids.replacementId,
+    requestDay: at.requestDay,
+    replacementPointsAtRequestTenths: at.tenthsAtRequest,
+  };
+  return swapAdjustment({ read, request, effectiveDay: at.requestDay, earlier });
+}
+
+// The team's swaps this matchup that a request filed at a moment counts.
+function earlierSwapsBefore(db: DatabaseExecutor, read: TeamWeekRead, before: Date) {
+  const { matchupPeriodId } = read.week;
+  return listEarlierSwaps(db, {
+    season: read.meta.season,
+    matchupPeriodId,
+    teamId: read.teamId,
+    before,
   });
 }
 
@@ -439,10 +440,11 @@ async function recordValid(
   settings: LeagueSettings
 ): Promise<SubmitResult> {
   const { read, ids, filing } = submission;
-  const computed = projectAdjustment(read, ids.injuredId, ids.replacementId, {
-    requestDay: filing.requestDay,
-    tenthsAtRequest: evaluation.pointsAtRequest.tenths,
-  });
+  const { requestDay } = filing;
+  const at = { requestDay, tenthsAtRequest: evaluation.pointsAtRequest.tenths };
+  const connection = getWebDatabaseConnection();
+  const earlier = await earlierSwapsBefore(connection.db, read, submission.now);
+  const computed = projectAdjustment(read, ids, at, earlier);
   // A proving request owes nothing: its test adjustment is written and then reverted (S9).
   const projection = filing.kind !== "proving" && computed.ok ? computed : null;
   const request = requestRowFor(submission, {
@@ -455,7 +457,7 @@ async function recordValid(
     projectedAdjustmentTenths: projection?.totalTenths ?? null,
     expiresAt: WAITING.includes(routed.status) ? expiryFrom(submission.now) : null,
   });
-  const recorded = await getWebDatabaseConnection().transaction(async (tx) => {
+  const recorded = await connection.transaction(async (tx) => {
     const email = await commissionerEmailFor(tx, submission, request, routed);
     return createRequest(tx, {
       request,
@@ -677,9 +679,9 @@ export type ConfirmationView =
       // Whether ESPN's league rules differ from InjurySub's, so the adjustment would be held
       // (OQ11); null when the check couldn't be read.
       rulesHeld: boolean | null;
-      // Who the starter came in for through an earlier request this week: the worker then leaves
-      // the adjustment to the commissioner (A20). Null when he didn't.
-      cameInFor: string | null;
+      // The earlier swap this week that leaves the adjustment unknown, and to the commissioner;
+      // null when it's projected.
+      unknownEarlier: UnknownEarlierSwap | null;
       idempotencyKey: string;
       // What the form carries back to Confirm: the edit shown and ESPN's matchup period (R4, R21).
       editShown: string;
@@ -706,18 +708,16 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
   if (isMatchupWeekOver(read.week)) return { status: "season_over" };
   try {
     const { db } = getWebDatabaseConnection();
-    const [requests, settings] = await Promise.all([
+    const [requests, earlier, settings] = await Promise.all([
       listActiveTeamRequests(db, {
         season: read.meta.season,
         matchupPeriodId: read.week.matchupPeriodId,
         teamId: input.teamId,
       }),
+      earlierSwapsBefore(db, read, new Date()),
       readLeagueSettings(db),
     ]);
-    const view = await confirmationFrom(read, requests, settings, input);
-    return view.status === "confirm"
-      ? { ...view, cameInFor: await cameInFor(db, read, input) }
-      : view;
+    return await confirmationFrom(read, { requests, earlier }, settings, input);
   } catch (error) {
     if (!isDatabaseQueryError(error)) throw error;
     getWebLogger().error("web.requests.database_failed", undefined, {
@@ -728,30 +728,13 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
   }
 }
 
-// As the worker's adjustment step asks it, for a request filed now.
-async function cameInFor(
-  db: DatabaseExecutor,
-  read: TeamWeekRead,
-  ask: ConfirmationAsk
-): Promise<string | null> {
-  const earlier = await findEarlierCreditingRequest(db, {
-    requestId: randomUUID(),
-    season: read.meta.season,
-    matchupPeriodId: read.week.matchupPeriodId,
-    teamId: ask.teamId,
-    injuredPlayerId: ask.injuredId,
-    createdAt: new Date(),
-  });
-  return earlier?.injuredName ?? null;
-}
-
 async function confirmationFrom(
   read: TeamWeekRead,
-  requests: SubRequestRecord[],
+  records: TeamSwaps,
   settings: LeagueSettings,
   ask: ConfirmationAsk
 ): Promise<ConfirmationView> {
-  const board = buildTeamBoard(read, requests, true);
+  const board = buildTeamBoard(read, records, true);
   const starter = [...board.outStarters, ...board.suspendedStarters].find(
     (each) => each.playerId === ask.injuredId
   );
@@ -771,9 +754,8 @@ async function confirmationFrom(
     route: readyRouteFor(board, settings),
     starter,
     option,
-    projection: projectionView(read, ask),
+    ...projectionView(read, ask, records.earlier),
     rulesHeld: await rulesDiffer(),
-    cameInFor: null,
     idempotencyKey: randomUUID(),
     editShown: option.edit === null ? "" : editDigest(option.edit.items),
     matchupPeriodId: read.week.matchupPeriodId,
@@ -803,16 +785,25 @@ function movedInstead(
     : { now: nowName, before: beforeName };
 }
 
-function projectionView(read: TeamWeekRead, ask: ConfirmationAsk) {
-  const result = projectAdjustment(read, ask.injuredId, ask.replacementId);
-  if (!result.ok) return null;
+function projectionView(
+  read: TeamWeekRead,
+  ask: ConfirmationAsk,
+  earlier: readonly EarlierSwapRecord[]
+): Pick<Extract<ConfirmationView, { status: "confirm" }>, "projection" | "unknownEarlier"> {
+  const requestDay = read.week.todayScoringPeriodId;
+  const at = { requestDay, tenthsAtRequest: dayTenths(read, ask.replacementId, requestDay) };
+  const result = projectAdjustment(read, ask, at, earlier);
+  if (!result.ok) {
+    const unknown = result.reason === "earlier_swap_unknown" ? result.earlier : null;
+    return { projection: null, unknownEarlier: unknown };
+  }
   const lines = result.lines.map(({ day, playerId, tenths, why }) => ({
     day,
     name: rosteredPlayer(read, playerId)?.name ?? `player ${playerId}`,
     tenths,
     why,
   }));
-  return { totalTenths: result.totalTenths, lines };
+  return { projection: { totalTenths: result.totalTenths, lines }, unknownEarlier: null };
 }
 
 async function rulesDiffer(): Promise<boolean | null> {

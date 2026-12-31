@@ -19,7 +19,11 @@ import {
   setWebEspn,
   type TeamWeekChange,
   webDbTest,
+  withLine,
 } from "./test-support";
+
+const FEARS = 5144091;
+const LILLARD = 6606;
 
 const at = (minute: number) => new Date(`2026-10-28T01:${String(minute).padStart(2, "0")}:00Z`);
 
@@ -44,6 +48,11 @@ function withTeam1Adjustment(adjustment: number, adjustmentReason: string): Team
         };
 }
 
+// Projected at +5.1 when it was filed; from ESPN now it owes the 3.0 Fears had before the request.
+const threeBeforeRequest = {
+  projectedAdjustmentTenths: 51,
+  replacementPointsAtRequestTenths: 30,
+};
 const projection = {
   projection: {
     totalTenths: 51,
@@ -82,7 +91,7 @@ describe("loadRequestDetail", () => {
       });
       const requestId = await insertInventedRequest(
         db,
-        { projectedAdjustmentTenths: 51, requestMoment: new Date("2026-10-28T02:10:00Z") },
+        { ...threeBeforeRequest, requestMoment: new Date("2026-10-28T02:10:00Z") },
         projection
       );
 
@@ -92,19 +101,19 @@ describe("loadRequestDetail", () => {
         status: "found",
         request: { teamId: 1, injuredName: "Damian Lillard", replacementName: "Jeremiah Fears" },
         actions: ["reject", "override", "complete"],
-        breakdown: [{ day: 8, name: "Jeremiah Fears", tenths: 51 }],
+        breakdown: [{ day: 8, name: "Jeremiah Fears", tenths: -30 }],
         instructions: {
           status: "ready",
           lineupMoves: [
             { name: "Damian Lillard", fromSlot: "G", toSlot: "BE" },
             { name: "Jeremiah Fears", fromSlot: "BE", toSlot: "G" },
           ],
-          // ESPN's 4.0 already on the side, plus this request's +5.1, in matchup period 2.
+          // ESPN's 4.0 already on the side, plus this request's −3.0 now, in matchup period 2.
           adjustment: {
             matchupPeriodId: 2,
             teamName: "Invented Hoopers",
             currentTenths: 40,
-            enterTenths: 91,
+            enterTenths: 10,
           },
         },
       });
@@ -112,7 +121,7 @@ describe("loadRequestDetail", () => {
         detail.status === "found" && detail.instructions.status === "ready"
           ? detail.instructions.adjustment?.reason
           : null;
-      expect(reason).toMatch(/^Earlier sub \| .*Jeremiah Fears for Damian Lillard.*\+5\.1/);
+      expect(reason).toMatch(/^Earlier sub \| .*Jeremiah Fears for Damian Lillard.*-3\.0/);
     }
   );
 
@@ -194,7 +203,7 @@ describe("loadRequestDetail", () => {
     scripted("one-out-starter", withTeam1Adjustment(4, existing));
     const requestId = await insertInventedRequest(
       db,
-      { projectedAdjustmentTenths: 51, requestMoment: new Date("2026-10-28T02:10:00Z") },
+      { ...threeBeforeRequest, requestMoment: new Date("2026-10-28T02:10:00Z") },
       projection
     );
     const detail = await loadRequestDetail({ requestId });
@@ -251,16 +260,19 @@ describe("loadRequestDetail", () => {
       const { db } = database.connection;
       scripted("one-out-starter");
       const requestId = await insertInventedRequest(db, {
-        projectedAdjustmentTenths: 51,
+        ...threeBeforeRequest,
         overrideAdjustmentTenths: -25,
       });
 
       const detail = await loadRequestDetail({ requestId });
 
       expect(detail.status === "found" && detail.adjustment).toEqual({
-        computedTenths: 51,
+        computedTenths: -30,
         overrideTenths: -25,
         appliedTenths: null,
+        effectiveDay: 8,
+        days: [8, 9, 10, 11, 12, 13],
+        adjustmentOnlyTenths: 0,
       });
     }
   );
@@ -297,6 +309,9 @@ describe("loadRequestDetail", () => {
         computedTenths: 40,
         overrideTenths: -25,
         appliedTenths: -25,
+        effectiveDay: null,
+        days: null,
+        adjustmentOnlyTenths: null,
       });
     }
   );
@@ -443,58 +458,6 @@ describe("loadRequestDetail: what the commissioner can approve", () => {
   );
 });
 
-describe("loadRequestDetail: a request held for an earlier credit (A20)", () => {
-  async function insertChained(db: DatabaseExecutor, override: number | null) {
-    const earlierRequestId = randomUUID();
-    const requestId = await insertInventedRequest(db, {
-      status: "needs_review",
-      reviewReason: "adjustment_failed",
-      lineupState: "verified",
-      adjustmentState: "held",
-      projectedAdjustmentTenths: -50,
-      overrideAdjustmentTenths: override,
-    });
-    await appendEvent(db, requestId, {
-      eventId: randomUUID(),
-      actorType: "system",
-      actorUserId: null,
-      eventType: "sent_to_review",
-      payload: { reason: "adjustment_failed", detail: "chained_credit", earlierRequestId },
-      createdAt: at(30),
-    });
-    return { requestId, earlierRequestId };
-  }
-
-  webDbTest(
-    "offers no amount to enter, naming the earlier request, until the commissioner sets one",
-    async ({ database }) => {
-      const { db } = database.connection;
-      scripted("one-out-starter");
-      const { requestId, earlierRequestId } = await insertChained(db, null);
-
-      const detail = await loadRequestDetail({ requestId });
-
-      expect(detail).toMatchObject({
-        status: "found",
-        instructions: { status: "ready", adjustment: null, heldForEarlier: { earlierRequestId } },
-      });
-    }
-  );
-
-  webDbTest("offers the commissioner's own amount once they set one", async ({ database }) => {
-    const { db } = database.connection;
-    scripted("one-out-starter");
-    const { requestId } = await insertChained(db, -30);
-
-    const detail = await loadRequestDetail({ requestId });
-
-    expect(detail).toMatchObject({
-      status: "found",
-      instructions: { status: "ready", adjustment: { enterTenths: -30 } },
-    });
-  });
-});
-
 describe("loadRequestDetail: names, what approving sends, and the alert email", () => {
   webDbTest(
     "names the team and whoever asked, a disabled account too, and on-behalf the team's manager",
@@ -616,7 +579,7 @@ describe("loadRequestDetail: the by-hand steps", () => {
     async ({ database }) => {
       const { db } = database.connection;
       scripted("one-out-starter", withTeam1Adjustment(4, "Earlier sub"));
-      const requestId = await insertInventedRequest(db, { projectedAdjustmentTenths: -30 });
+      const requestId = await insertInventedRequest(db, threeBeforeRequest);
 
       expect(await loadRequestDetail({ requestId })).toMatchObject({
         instructions: {
@@ -641,7 +604,7 @@ describe("loadRequestDetail: the by-hand steps", () => {
         injuredName: "Jeremiah Fears",
         replacementPlayerId: 6606,
         replacementName: "Damian Lillard",
-        projectedAdjustmentTenths: -30,
+        ...threeBeforeRequest,
       });
 
       expect(await loadRequestDetail({ requestId })).toMatchObject({
@@ -651,6 +614,45 @@ describe("loadRequestDetail: the by-hand steps", () => {
           lineupNoLongerFits: { starterSlot: "BE" },
           adjustment: { deltaTenths: -30 },
         },
+      });
+    }
+  );
+
+  // ESPN's day has changed since the swap landed: what Fears scores for the team isn't owed again.
+  webDbTest(
+    "counts a swap ESPN shows without a readback from the day it shows it",
+    async ({ database }) => {
+      const { db } = database.connection;
+      scripted("one-out-starter", (read) =>
+        withLine(FEARS, 7, 10, true)(withLine(FEARS, 8, 12, true)(read))
+      );
+      const requestId = await insertInventedRequest(db, {
+        ...threeBeforeRequest,
+        requestDay: 7,
+        reviewReason: "ambiguous",
+        lineupState: "ambiguous",
+      });
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({
+        instructions: { status: "ready", adjustment: { deltaTenths: -30 } },
+      });
+    }
+  );
+
+  // ESPN's day runs on past the season's last matchup while its week stays: the lineup can't change.
+  webDbTest(
+    "asks for an override, never calling the amount none, once the season's last day has passed",
+    async ({ database }) => {
+      const { db } = database.connection;
+      scripted("one-out-starter", (read) => ({
+        ...withLine(LILLARD, 7, 20.5, true)(read),
+        week: { ...read.week, todayScoringPeriodId: 14 },
+      }));
+      const requestId = await insertInventedRequest(db, threeBeforeRequest);
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({
+        instructions: { status: "unavailable", reason: "week_moved_on", deltaTenths: null },
+        adjustment: { computedTenths: null, effectiveDay: null, adjustmentOnlyTenths: -205 },
       });
     }
   );

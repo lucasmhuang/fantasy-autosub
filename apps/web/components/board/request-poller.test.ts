@@ -23,6 +23,7 @@ const view = (status: FoundRequestView["request"]["status"]): FoundRequestView =
     matchupPeriodId: 2,
     adjustmentTenths: -126,
     adjustmentIsFinal: false,
+    overridden: false,
     effectiveDay: null,
     rehearsal: false,
   },

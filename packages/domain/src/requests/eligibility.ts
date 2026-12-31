@@ -25,7 +25,7 @@ export type RequestEvaluationInput = {
   };
   moment: Date;
   activeRequestId: string | null;
-  // The team's requests this matchup, whatever their status.
+  // The team's live requests this matchup.
   teamRequests: readonly TeamRequestRef[];
   provingDoneAt: Date | null;
   attestation: {

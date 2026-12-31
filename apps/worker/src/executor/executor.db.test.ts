@@ -4,11 +4,17 @@ import {
   appendEvent,
   type DatabaseConnection,
   getEspnAccess,
+  insertSnapshot,
   type NewSubRequest,
   releaseWriteLease,
   type WriteAttemptRecord,
 } from "@injurysub/db";
-import { adjustmentReasonEntry, computedLinesOf, type LineupMove } from "@injurysub/domain";
+import {
+  adjustmentReasonEntry,
+  computedLinesOf,
+  computedRecord,
+  type LineupMove,
+} from "@injurysub/domain";
 import { EspnError, type TeamDayRead, type TeamWeekRead } from "@injurysub/espn";
 import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 import { sweepWaitingRequests } from "../expiry";
@@ -1480,17 +1486,33 @@ describe("the adjustment step", () => {
   );
 });
 
-// An earlier request this week that put Tatum in as the replacement: Tatum's credit from it is
-// forfeited if he is the starter of a later request (A20), which the app can't work out yet.
-async function insertTatumCameIn(setup: Setup, fields: Partial<NewSubRequest>) {
-  return insertQueued(setup, {
+// An earlier request this week that put Tatum in as the replacement, settled at −3.0 for what he
+// scored before it, with the lines it kept.
+async function insertTatumCameIn(
+  setup: Setup,
+  fields: Partial<NewSubRequest> = {},
+  tatumTenths = -30
+) {
+  const requestId = await insertQueued(setup, {
     injuredPlayerId: 9_999_001,
     injuredName: "Invented Starter",
     replacementPlayerId: TATUM,
     replacementName: "Jayson Tatum",
     createdAt: minutesFrom(now, -180),
+    status: "completed",
+    lineupState: "verified",
+    effectiveDay: 7,
+    finalAdjustmentTenths: -30,
     ...fields,
   });
+  const why = "replacement_before_request" as const;
+  await insertSnapshot(setup.connection.db, requestId, "adjustment_verified", {
+    snapshotId: randomUUID(),
+    espnDay: 7,
+    takenAt: minutesFrom(now, -170),
+    payload: { ...computedRecord([{ day: 7, playerId: TATUM, tenths: tatumTenths, why }]) },
+  });
+  return requestId;
 }
 
 async function reviewPayloadOf(setup: Setup, requestId: string) {
@@ -1498,15 +1520,77 @@ async function reviewPayloadOf(setup: Setup, requestId: string) {
   return events.findLast((event) => event.eventType === "sent_to_review")?.payload;
 }
 
-describe("a chained credit (A20)", () => {
+describe("a starter an earlier swap this week moved", () => {
   dbTest(
-    "writes the lineup of an approved request whose starter came in through an earlier request, then holds its adjustment",
+    "forfeits only what counted for him: ESPN's credit less what the earlier swap took back",
     async ({ database }) => {
       const setup = await setUp(database.connection);
-      const earlierId = await insertTatumCameIn(setup, {
-        status: "completed",
-        lineupState: "verified",
+      await insertTatumCameIn(setup);
+      await insertTatumRequest(setup);
+
+      const result = await runExecutorPass(sendingContextFor(setup));
+
+      expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED + 30 });
+      expect(await sideOf(setup, "team")).toMatchObject({
+        adjustment: (TATUM_OWED + 30) / 10,
       });
+    }
+  );
+
+  dbTest(
+    "forfeits the bench points the earlier swap credited him with too",
+    async ({ database }) => {
+      const setup = await setUp(database.connection);
+      await insertTatumCameIn(setup, { finalAdjustmentTenths: 120 }, 120);
+      await insertTatumRequest(setup);
+
+      const result = await runExecutorPass(sendingContextFor(setup));
+
+      expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED - 120 });
+    }
+  );
+
+  // Each run reads the lines the one before kept, as the app writes them.
+  dbTest(
+    "settles a swap and its return in turn, leaving the starter his points from the return on",
+    async ({ database }) => {
+      const setup = await setUp(database.connection);
+      await insertTatumRequest(setup, { replacementPointsAtRequestTenths: 57 });
+      await runExecutorPass(sendingContextFor(setup));
+      setup.fake.setDesignation(LARSSON, "OUT");
+      const backId = await insertQueued(setup, {
+        injuredPlayerId: LARSSON,
+        injuredName: "Jake Larsson",
+        injuredSlot: "F",
+        replacementPlayerId: TATUM,
+        replacementName: "Jayson Tatum",
+        replacementPointsAtRequestTenths: 0,
+        createdAt: minutesFrom(now, -30),
+      });
+
+      const result = await runExecutorPass(sendingContextFor(setup));
+
+      expect(result).toMatchObject({ kind: "completed", finalTenths: 57 });
+      expect((await detailOf(setup, backId)).request.finalAdjustmentTenths).toBe(57);
+      expect(await sideOf(setup, "team")).toMatchObject({ adjustment: TATUM_OWED / 10 });
+    }
+  );
+
+  dbTest.for([
+    {
+      label: "waits on the commissioner",
+      fields: { status: "needs_review", reviewReason: "adjustment_failed" },
+    },
+    { label: "was overridden", fields: { finalAdjustmentTenths: -45 } },
+    {
+      label: "was settled as adjustment only",
+      fields: { status: "completed_manually", effectiveDay: null },
+    },
+  ] as const)(
+    "sends the lineup, then posts nothing and holds, when the earlier swap $label",
+    async ({ fields }, { database }) => {
+      const setup = await setUp(database.connection);
+      const earlierId = await insertTatumCameIn(setup, fields);
       const requestId = await insertTatumRequest(setup, {
         executionModeAtRequest: "approval_required",
         approvedComputedTenths: TATUM_OWED,
@@ -1524,41 +1608,25 @@ describe("a chained credit (A20)", () => {
         detail: "chained_credit",
         earlierRequestId: earlierId,
       });
+      // ESPN was never asked, so the alert doesn't say it refused.
+      const [email] = await outbox(setup);
+      expect(email?.body).toContain("no adjustment was posted");
     }
   );
 
-  dbTest(
-    "holds it too while the earlier request's lineup is on ESPN and its adjustment isn't settled",
-    async ({ database }) => {
-      const setup = await setUp(database.connection);
-      await insertTatumCameIn(setup, {
-        status: "needs_review",
-        reviewReason: "adjustment_failed",
-        lineupState: "verified",
-        adjustmentState: "held",
-      });
-      await insertTatumRequest(setup);
+  dbTest.for([
+    { label: "reversed", fields: { status: "reversed" } },
+    { label: "filed after this one", fields: { createdAt: minutesFrom(now, -1) } },
+  ] as const)("doesn't count a swap that was $label", async ({ fields }, { database }) => {
+    const setup = await setUp(database.connection);
+    await insertTatumCameIn(setup, fields);
+    await insertTatumRequest(setup);
 
-      const result = await runExecutorPass(sendingContextFor(setup));
+    const result = await runExecutorPass(sendingContextFor(setup));
 
-      expect(result).toEqual({ kind: "sent_to_review", reason: "adjustment_failed" });
-      expect(setup.fake.posts.map((post) => post.kind)).toEqual(["lineup"]);
-    }
-  );
-
-  dbTest(
-    "writes the adjustment as usual when the earlier request was reversed",
-    async ({ database }) => {
-      const setup = await setUp(database.connection);
-      await insertTatumCameIn(setup, { status: "reversed", lineupState: "verified" });
-      await insertTatumRequest(setup);
-
-      const result = await runExecutorPass(sendingContextFor(setup));
-
-      expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED });
-      expect(setup.fake.posts.map((post) => post.kind)).toEqual(["lineup", "adjustment"]);
-    }
-  );
+    expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED });
+    expect(setup.fake.posts.map((post) => post.kind)).toEqual(["lineup", "adjustment"]);
+  });
 });
 
 describe("recovery", () => {
@@ -1601,6 +1669,37 @@ describe("recovery", () => {
       expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED });
       expect(setup.fake.posts.map((post) => post.kind)).toEqual(["adjustment"]);
       expect((await sideOf(setup, "team")).adjustment).toBe(-40.4);
+      // Kept, so a later swap this week can count this one.
+      const { snapshots } = await detailOf(setup, requestId);
+      expect(computedLinesOf(snapshots.at(-1)?.payload)).toEqual([
+        { day: 7, playerId: TATUM, tenths: TATUM_OWED, why: "injured_credited_before_swap" },
+      ]);
+    }
+  );
+
+  dbTest(
+    "completes an adjustment found on ESPN even when the lines behind it can't be read",
+    async ({ database }) => {
+      const setup = await setUp(database.connection);
+      const requestId = await insertTatumRequest(setup, {
+        status: "executing",
+        lineupState: "verified",
+        effectiveDay: 8,
+      });
+      const { request } = await detailOf(setup, requestId);
+      const reason = adjustmentReasonEntry(request, TATUM_OWED);
+      const matchup = await recordedMatchup(setup);
+      await sendThenStop(setup, { requestId, kind: "adjustment" }, (write, guard) =>
+        write.applyAdjustment({ matchup, teamId: TEAM, targetTenths: TATUM_OWED, reason }, guard)
+      );
+      const context = sendingContextFor(setup);
+      const getTeamWeek = () => Promise.reject(new EspnError("espn_unavailable", "invented"));
+
+      const result = await runExecutorPass({ ...context, espn: { ...context.espn, getTeamWeek } });
+
+      expect(result).toMatchObject({ kind: "completed", finalTenths: TATUM_OWED });
+      const { snapshots } = await detailOf(setup, requestId);
+      expect(computedLinesOf(snapshots.at(-1)?.payload)).toBeNull();
     }
   );
 

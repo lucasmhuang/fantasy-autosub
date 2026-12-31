@@ -1,14 +1,17 @@
 import {
   describeFailure,
+  type EarlierSwapRecord,
   isDatabaseQueryError,
   type LeagueSettings,
   listActiveTeamRequests,
+  listEarlierSwaps,
   listTeamNames,
   readLeagueSettings,
   type SubRequestRecord,
 } from "@injurysub/db";
 import {
   classifyReplacementOptions,
+  forfeitedTenths,
   inFlightRequestNaming,
   isAfterFinalGame,
   isMatchupWeekOver,
@@ -19,7 +22,6 @@ import {
   type ReplacementOption,
   requestAmountTenths,
   type SubRequestStatus,
-  toTenths,
   writeGateFor,
 } from "@injurysub/domain";
 import {
@@ -100,9 +102,9 @@ export type BoardStarter = {
   designation: "OUT" | "SUSPENSION";
   // His lines this matchup week, today's live one included, whatever his slot.
   weekToDate: DayLine;
-  // What a substitution would cost him: his points in active slots this week, today's included
-  // (behaviors D1, OQ26).
-  forfeitTenths: number;
+  // What a substitution would cost him: what he counted for this week, today's points included
+  // (behaviors D1, OQ26); null while an earlier swap leaves it unknown.
+  forfeitTenths: number | null;
   // His NBA team's game today, and its next game from today on.
   todaysGame: ProGame | null;
   nextGame: ProGame | null;
@@ -231,13 +233,19 @@ const NO_LINE: DayLine = {
   turnovers: 0,
 };
 
+// The team's requests this matchup: those that hold their starters, and those whose adjustments
+// count, oldest first.
+export type TeamSwaps = {
+  requests: readonly SubRequestRecord[];
+  earlier: readonly EarlierSwapRecord[];
+};
+
 // What the board is built from: the read, and the team's requests this matchup.
-type BoardContext = {
+type BoardContext = TeamSwaps & {
   read: TeamWeekRead;
   outlooks: ReadonlyMap<number, PlayerOutlook>;
   names: ReadonlyMap<number, string>;
   requestsByInjured: ReadonlyMap<number, SubRequestRecord>;
-  requests: readonly SubRequestRecord[];
   // Today's NBA games by each of their two teams' ids.
   gameStates: ReadonlyMap<number, GameState>;
   // Each of the week's ESPN days by its calendar date.
@@ -266,18 +274,20 @@ export async function loadTeamBoard(input: {
 
   try {
     const { db } = getWebDatabaseConnection();
-    const [requests, settings, gameStates, storedNames] = await Promise.all([
-      listActiveTeamRequests(db, {
-        season: read.meta.season,
-        matchupPeriodId: read.week.matchupPeriodId,
-        teamId: input.teamId,
-      }),
+    const where = {
+      season: read.meta.season,
+      matchupPeriodId: read.week.matchupPeriodId,
+      teamId: input.teamId,
+    };
+    const [requests, earlier, settings, gameStates, storedNames] = await Promise.all([
+      listActiveTeamRequests(db, where),
+      listEarlierSwaps(db, { ...where, before: new Date() }),
       readLeagueSettings(db),
       stale ? new Map<number, GameState>() : readTodaysGameStates(read),
       listTeamNames(db),
     ]);
     const board = withStoredNames(
-      buildTeamBoard(read, requests, input.revealAll, gameStates),
+      buildTeamBoard(read, { requests, earlier }, input.revealAll, gameStates),
       new Map(storedNames.map((team) => [team.teamId, team.name]))
     );
     return { ...board, stale, readyRoute: readyRouteFor(board, settings) };
@@ -378,15 +388,15 @@ async function readTodaysGameStates(read: TeamWeekRead): Promise<ReadonlyMap<num
   }
 }
 
-// The board for a read and the team's live requests this matchup; without today's game states,
-// each player's is null.
+// The board for a read and the team's requests this matchup; without today's game states, each
+// player's is null.
 export function buildTeamBoard(
   read: TeamWeekRead,
-  requests: SubRequestRecord[],
+  swaps: TeamSwaps,
   revealAll: boolean,
   gameStates: ReadonlyMap<number, GameState> = new Map()
 ): FoundBoard {
-  return boardFrom(contextOf(read, requests, gameStates), revealAll);
+  return boardFrom(contextOf(read, swaps, gameStates), revealAll);
 }
 
 function espnFailureStatus(code: EspnErrorCode): EspnUnavailable["status"] {
@@ -396,7 +406,7 @@ function espnFailureStatus(code: EspnErrorCode): EspnUnavailable["status"] {
 
 function contextOf(
   read: TeamWeekRead,
-  requests: SubRequestRecord[],
+  { requests, earlier }: TeamSwaps,
   gameStates: ReadonlyMap<number, GameState>
 ): BoardContext {
   const { starters, bench, injuredReserve } = read.lineup;
@@ -409,6 +419,7 @@ function contextOf(
     names: new Map(rostered.map((player) => [player.playerId, player.name])),
     requestsByInjured: new Map(requests.map((request) => [request.injuredPlayerId, request])),
     requests,
+    earlier,
     gameStates,
     dates: espnDayDates(read),
   };
@@ -548,7 +559,7 @@ function starterOf(context: BoardContext, slot: LineupSlot, revealAll: boolean):
       slot: slot.slot,
       designation: status,
       weekToDate: linesOf(context.read, player.playerId).reduce(addLines, NO_LINE),
-      forfeitTenths: creditedTenths(context.read, player.playerId),
+      forfeitTenths: forfeitOf(context, player.playerId, request),
       startingDays: startingDaysOf(context, player.playerId),
       request: request === null ? null : requestOf(request),
       options: shown,
@@ -556,6 +567,16 @@ function starterOf(context: BoardContext, slot: LineupSlot, revealAll: boolean):
       optionCounts: countsOf(options),
     },
   ];
+}
+
+// What a swap would take off him, or took: only swaps filed before his own request count.
+function forfeitOf(
+  { read, earlier }: BoardContext,
+  playerId: number,
+  request: SubRequestRecord | null
+): number | null {
+  const own = earlier.findIndex((swap) => swap.requestId === request?.requestId);
+  return forfeitedTenths(read.days, playerId, own === -1 ? earlier : earlier.slice(0, own));
 }
 
 function startingDaysOf(context: BoardContext, playerId: number): StartingDay[] {
@@ -729,13 +750,6 @@ function linesOf(read: TeamWeekRead, playerId: number): DayLine[] {
   return read.days.flatMap((day) =>
     day.players.flatMap((each) => (each.playerId === playerId && each.line ? [each.line] : []))
   );
-}
-
-function creditedTenths(read: TeamWeekRead, playerId: number): number {
-  return read.days
-    .flatMap((day) => day.players)
-    .filter((each) => each.playerId === playerId && each.active && each.line !== null)
-    .reduce((sum, each) => sum + toTenths(each.line!.fantasyPoints), 0);
 }
 
 function addLines(sum: DayLine, line: DayLine): DayLine {

@@ -1,8 +1,12 @@
-import { type AdjustmentLine as DomainAdjustmentLine, espnDayLabel } from "@injurysub/domain";
+import {
+  type AdjustmentLine as DomainAdjustmentLine,
+  espnDayLabel,
+  type UnknownEarlierSwap,
+} from "@injurysub/domain";
 import type { AdjustmentLine, WeekStripProps } from "@injurysub/ui";
 import type { BoardDay, BoardEdit, OptionStatus } from "../../lib/server/board";
 import { type ReadyRoute, signedPoints } from "./board-copy";
-import { surname } from "./option-copy";
+import { surname, swapName } from "./option-copy";
 
 // How a confirmed request goes: sent at once, once approved, made by hand (automation off for the
 // team, or a playoff week), or decided by the commissioner (a suspension).
@@ -71,8 +75,8 @@ type AfterCase = {
   // Anything is owed, and the adjustment isn't held while the league's rules differ.
   owed: boolean;
   rulesHeld: boolean;
-  // The starter came in through an earlier swap, so the commissioner sets the adjustment.
-  chained: boolean;
+  // An earlier swap leaves the adjustment unknown, so the commissioner sets it.
+  unknown: boolean;
 };
 
 // "After you confirm": what happens on ESPN, by route. The lineup rows above show each move, so
@@ -85,7 +89,7 @@ export function afterYouConfirm(at: AfterCase, commissioner: string): string {
   if (at.route === "off") {
     return `${commissioner} settles it by hand. ${coming}'s points count from now.`;
   }
-  if (at.chained) return `The swap goes to ESPN now. ${commissioner} sets the adjustment.`;
+  if (at.unknown) return `The swap goes to ESPN now. ${commissioner} sets the adjustment.`;
   if (at.rulesHeld) return "The swap runs now.";
   if (!at.owed) return "The swap goes to ESPN now.";
   return `The swap goes to ESPN now. ${at.amount} posts on ESPN.`;
@@ -136,6 +140,28 @@ export function lineupChangeRows(edit: BoardEdit, review: boolean): ChangeRow[] 
   ];
 }
 
+// What an earlier swap did for the starter, undone: a credit given back, or points it already took
+// off, which this one mustn't take again.
+export function adjustmentKind({
+  why,
+  tenths,
+}: Pick<DomainAdjustmentLine, "why" | "tenths">): NonNullable<AdjustmentLine["kind"]> {
+  return why === "earlier_credit_forfeited" && tenths > 0 ? "returned" : KINDS[why];
+}
+
+// Why an adjustment can't be projected: an earlier swap this week isn't settled, or was settled in a
+// way a later one can't count (an override, an adjustment only).
+export function unknownAdjustment(earlier: UnknownEarlierSwap, commissioner: string): string {
+  return earlier.settled
+    ? `${swapName(earlier)} can't be counted, so ${commissioner} sets this adjustment.`
+    : `${swapName(earlier)} isn't settled yet, so ${commissioner} sets this adjustment.`;
+}
+
+// Whether an adjustment's lines account for the amount shown over them.
+export function addUpTo(lines: readonly { tenths: number }[], amountTenths: number | null) {
+  return lines.reduce((sum, line) => sum + line.tenths, 0) === amountTenths;
+}
+
 const KINDS: Record<DomainAdjustmentLine["why"], NonNullable<AdjustmentLine["kind"]>> = {
   injured_credited_before_swap: "start",
   earlier_credit_forfeited: "credit",
@@ -143,12 +169,6 @@ const KINDS: Record<DomainAdjustmentLine["why"], NonNullable<AdjustmentLine["kin
   replacement_on_bench: "bench",
   replacement_before_request: "before",
 };
-
-export function adjustmentKind(
-  why: DomainAdjustmentLine["why"]
-): NonNullable<AdjustmentLine["kind"]> {
-  return KINDS[why];
-}
 
 const WEEK = 7;
 // A run of days without games this long, inside a matchup longer than a week, is the All-Star break

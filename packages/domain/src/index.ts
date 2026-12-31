@@ -4,6 +4,7 @@ export * from "./adjustment/compute";
 export * from "./adjustment/computed-record";
 export * from "./adjustment/day-points";
 export * from "./adjustment/decision";
+export * from "./adjustment/earlier-swaps";
 export * from "./adjustment/ledger";
 export * from "./adjustment/points";
 export * from "./adjustment/reason-entry";

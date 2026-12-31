@@ -40,6 +40,7 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
     matchupPeriodId: 2,
     adjustmentTenths: -878,
     adjustmentIsFinal: false,
+    overridden: false,
     effectiveDay: null,
     rehearsal: false,
     ...request,

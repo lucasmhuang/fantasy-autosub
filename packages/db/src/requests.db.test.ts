@@ -4,16 +4,19 @@ import type { DatabaseExecutor } from "./client";
 import { violatedUniqueIndex } from "./failure";
 import { findRequestAlertEmailState } from "./outbox";
 import {
+  appendEvent,
   type CreateRequestInput,
   countDelayedRequests,
   countWaitingOnCommissioner,
   createRequest,
   findActiveRequest,
-  findEarlierCreditingRequest,
+  findLaterSwapCounting,
   findTeamEarlierInFlightRequest,
   getRequestDetail,
+  insertSnapshot,
   listActiveTeamRequests,
   listCommissionerQueue,
+  listEarlierSwaps,
   listProvingRequests,
   listTeamRequests,
   listWaitingRequests,
@@ -391,83 +394,181 @@ describe("listWaitingRequests", () => {
   });
 });
 
-describe("findEarlierCreditingRequest", () => {
-  // Player 20 came in for player 2 in an earlier request; now he is the injured starter.
-  const laterFields = {
-    injuredPlayerId: 20,
-    replacementPlayerId: 21,
-    status: "executing" as const,
-  };
+describe("listEarlierSwaps", () => {
+  const week = { season: 2027, matchupPeriodId: 3, teamId: 5 };
+  const lines = [{ day: 15, playerId: 20, tenths: -30, why: "replacement_before_request" }];
 
-  async function findFor(
-    db: DatabaseExecutor,
-    earlierFields: Partial<NewSubRequest>,
-    laterOverrides: Partial<NewSubRequest> = {}
-  ) {
-    const requestedBy = await insertInventedUser(db, 5);
-    const earlier = newRequest(requestedBy, {
-      injuredPlayerId: 2,
-      replacementPlayerId: 20,
+  async function insertEarlier(db: DatabaseExecutor, fields: Partial<NewSubRequest> = {}) {
+    const requestedBy = fields.requestedBy ?? (await insertInventedUser(db, 5));
+    const request = newRequest(requestedBy, {
       createdAt: minutesFromNow(-30),
-      ...earlierFields,
+      ...fields,
     });
-    const later = newRequest(requestedBy, { ...laterFields, ...laterOverrides });
-    await createRequest(db, creation(earlier, false));
-    await createRequest(db, creation(later, false));
-    return { earlier, found: await findEarlierCreditingRequest(db, { ...later, createdAt: now }) };
+    await createRequest(db, creation(request, false));
+    return request.requestId;
   }
+
+  const foundBefore = async (db: DatabaseExecutor, before = now) =>
+    (await listEarlierSwaps(db, { ...week, before })).map(({ requestId }) => requestId);
 
   dbTest.for([
     { status: "completed", lineupState: "verified" },
     { status: "completed_manually", lineupState: "pending" },
     { status: "needs_review", lineupState: "verified" },
-    { status: "executing", lineupState: "verified" },
-    // He is the later request's starter, so that swap reached ESPN some way, whatever the
-    // earlier request's record says of its lineup.
     { status: "needs_review", lineupState: "pending" },
-    { status: "needs_review", lineupState: "failed" },
     { status: "awaiting_approval", lineupState: "pending" },
+    { status: "queued", lineupState: "pending" },
+    { status: "executing", lineupState: "sent" },
   ] as const)(
-    "finds an earlier request that put this player in, $status with its lineup $lineupState",
+    "lists a request that is $status with its lineup $lineupState",
     async (fields, { database }) => {
-      const { earlier, found } = await findFor(database.connection.db, fields);
+      const { db } = database.connection;
+      const requestId = await insertEarlier(db, fields);
 
-      expect(found?.requestId).toBe(earlier.requestId);
+      expect(await foundBefore(db)).toEqual([requestId]);
     }
   );
 
   dbTest.for([
-    { label: "reversed", fields: { status: "reversed", lineupState: "verified" } },
-    { label: "rejected", fields: { status: "rejected", lineupState: "failed" } },
-    { label: "withdrawn", fields: { status: "withdrawn", lineupState: "pending" } },
-    { label: "refused", fields: { status: "refused", lineupState: "pending" } },
-    {
-      label: "a rehearsal",
-      fields: { status: "completed", lineupState: "pending", isRehearsal: true },
-    },
-    {
-      label: "a proving run",
-      fields: { status: "completed", lineupState: "verified", kind: "proving" },
-    },
-  ] as const)(
-    "never counts an earlier request that was $label",
-    async ({ fields }, { database }) => {
-      const { found } = await findFor(database.connection.db, fields);
+    { label: "reversed", fields: { status: "reversed" } },
+    { label: "rejected", fields: { status: "rejected" } },
+    { label: "withdrawn", fields: { status: "withdrawn" } },
+    { label: "refused", fields: { status: "refused" } },
+    { label: "a rehearsal", fields: { status: "completed", isRehearsal: true } },
+    { label: "a proving run", fields: { status: "completed", kind: "proving" } },
+    { label: "another team's", fields: { status: "completed", teamId: 6 } },
+    { label: "another week's", fields: { status: "completed", matchupPeriodId: 2 } },
+    { label: "filed later", fields: { status: "completed", createdAt: minutesFromNow(1) } },
+    { label: "the request itself", fields: { status: "completed", createdAt: now } },
+  ] as const)("leaves out a request that is $label", async ({ fields }, { database }) => {
+    const { db } = database.connection;
+    await insertEarlier(db, fields);
 
-      expect(found).toBeNull();
+    expect(await foundBefore(db)).toEqual([]);
+  });
+
+  dbTest("lists them oldest first, each with its own lines", async ({ database }) => {
+    const { db } = database.connection;
+    const requestedBy = await insertInventedUser(db, 5);
+    const linesOf = (tenths: number) => [{ ...lines[0], tenths }];
+    const settled = async (fields: Partial<NewSubRequest>, tenths: number) => {
+      const requestId = await insertEarlier(db, { requestedBy, status: "completed", ...fields });
+      const payload = { computed: { lines: linesOf(tenths) } };
+      const snapshot = { snapshotId: randomUUID(), espnDay: 15, takenAt: now, payload };
+      await insertSnapshot(db, requestId, "adjustment_verified", snapshot);
+      return requestId;
+    };
+    const second = await settled({ injuredPlayerId: 3 }, -10);
+    const first = await settled({ createdAt: minutesFromNow(-60) }, -20);
+
+    expect(await listEarlierSwaps(db, { ...week, before: now })).toMatchObject([
+      { requestId: first, lines: linesOf(-20) },
+      { requestId: second, lines: linesOf(-10) },
+    ]);
+  });
+
+  dbTest.for(["adjustment_verified", "manual_completion"] as const)(
+    "gives the lines a settled request kept in its %s snapshot",
+    async (phase, { database }) => {
+      const { db } = database.connection;
+      const requestId = await insertEarlier(db, {
+        status: "completed",
+        effectiveDay: 15,
+        finalAdjustmentTenths: -30,
+      });
+      const payload = { matchup: {}, computed: { lines } };
+      const snapshot = { snapshotId: randomUUID(), espnDay: 15, takenAt: now, payload };
+      await insertSnapshot(db, requestId, phase, snapshot);
+
+      expect(await listEarlierSwaps(db, { ...week, before: now })).toEqual([
+        {
+          requestId,
+          status: "completed",
+          injuredPlayerId: 2,
+          injuredName: "Invented Starter",
+          replacementPlayerId: 20,
+          replacementName: "Invented Bench",
+          effectiveDay: 15,
+          finalAdjustmentTenths: -30,
+          lines,
+        },
+      ]);
     }
   );
 
-  dbTest.for([{ teamId: 6 }, { matchupPeriodId: 2 }])(
-    "never counts a settled request of another team or week (%o)",
-    async (elsewhere, { database }) => {
-      const settled = { status: "completed" as const, lineupState: "verified" as const };
+  dbTest("gives the lines a request that owed nothing kept on its event", async ({ database }) => {
+    const { db } = database.connection;
+    const requestId = await insertEarlier(db, { status: "completed", finalAdjustmentTenths: 0 });
+    await appendEvent(db, requestId, {
+      eventId: randomUUID(),
+      actorType: "system",
+      actorUserId: null,
+      eventType: "completed",
+      payload: { adjustment: "not_owed", computedTenths: 0, lines: [] },
+      createdAt: now,
+    });
 
-      const { found } = await findFor(database.connection.db, { ...settled, ...elsewhere });
+    expect(await listEarlierSwaps(db, { ...week, before: now })).toMatchObject([{ lines: [] }]);
+  });
 
-      expect(found).toBeNull();
-    }
-  );
+  dbTest("gives no lines for a request that kept none", async ({ database }) => {
+    const { db } = database.connection;
+    await insertEarlier(db, { status: "needs_review" });
+
+    expect(await listEarlierSwaps(db, { ...week, before: now })).toMatchObject([{ lines: null }]);
+  });
+});
+
+describe("findLaterSwapCounting", () => {
+  // Player 20 came in for player 2; a later request counts that swap by taking either one out.
+  async function laterThan(
+    db: DatabaseExecutor,
+    laterFields: Partial<NewSubRequest>,
+    fields: Partial<NewSubRequest> = {}
+  ) {
+    const requestedBy = await insertInventedUser(db, 5);
+    const settled = { status: "completed" as const, replacementPlayerId: 21 };
+    const earlier = newRequest(requestedBy, {
+      status: "completed",
+      createdAt: minutesFromNow(-30),
+      ...fields,
+    });
+    const later = newRequest(requestedBy, { injuredPlayerId: 20, ...settled, ...laterFields });
+    const created = await createRequest(db, creation(earlier, false));
+    await createRequest(db, creation(later, false));
+    const found = await findLaterSwapCounting(db, created.request);
+    return { later, found };
+  }
+
+  dbTest.for([
+    { label: "takes out the player it brought in", fields: {} },
+    { label: "waits on the commissioner", fields: { status: "needs_review" } },
+  ] as const)("finds a later request that $label", async ({ fields }, { database }) => {
+    const { later, found } = await laterThan(database.connection.db, fields);
+
+    expect(found?.requestId).toBe(later.requestId);
+  });
+
+  dbTest.for([
+    { label: "names neither player", fields: { injuredPlayerId: 9 } },
+    { label: "was reversed", fields: { status: "reversed" } },
+    { label: "was withdrawn", fields: { status: "withdrawn" } },
+    { label: "is another team's", fields: { teamId: 6 } },
+    { label: "is another week's", fields: { matchupPeriodId: 4 } },
+    { label: "was a rehearsal", fields: { isRehearsal: true } },
+    { label: "is a proving run", fields: { kind: "proving" } },
+    { label: "was filed before it", fields: { createdAt: minutesFromNow(-60) } },
+  ] as const)("finds none when the other request $label", async ({ fields }, { database }) => {
+    const { found } = await laterThan(database.connection.db, fields);
+
+    expect(found).toBeNull();
+  });
+
+  dbTest("finds none for a rehearsal, whose amount never counted", async ({ database }) => {
+    const { found } = await laterThan(database.connection.db, {}, { isRehearsal: true });
+
+    expect(found).toBeNull();
+  });
 });
 
 async function insertMisuseAlert(db: DatabaseExecutor, acknowledgedAt: Date | null) {

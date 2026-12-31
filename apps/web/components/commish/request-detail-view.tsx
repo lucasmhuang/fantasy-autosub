@@ -18,8 +18,8 @@ import type { RequestDetailView } from "../../lib/server/commish";
 import { faceImageProps } from "../../lib/server/images";
 import type { Queue } from "../../lib/server/queue";
 import { commissionerWord, signedPoints } from "../board/board-copy";
-import { adjustmentKind } from "../board/confirm-copy";
-import { surname } from "../board/option-copy";
+import { addUpTo, adjustmentKind } from "../board/confirm-copy";
+import { surname, swapName } from "../board/option-copy";
 import { AddressStatusNotice } from "../board/status-notice";
 import { dayLabel } from "./by-hand-copy";
 import { AutomationStrip } from "./commish-title";
@@ -150,10 +150,14 @@ function Sends({ detail }: { detail: Found }) {
         text: `${slotLabel(move.fromSlot)} → ${slotLabel(move.toSlot)}`,
         face: faceImageProps(String(move.playerId), 54),
       }))}
-      adjustment={{
-        amount: `${signedPoints(sends.amountTenths)} for ${team}, week ${request.matchupPeriodId}`,
-        text: `Their side goes from ${points(sends.sideBeforeTenths)} to ${points(sends.sideAfterTenths)}. Posts publicly on ESPN's activity feed.`,
-      }}
+      adjustment={
+        sends.amountTenths === 0
+          ? undefined
+          : {
+              amount: `${signedPoints(sends.amountTenths)} for ${team}, week ${request.matchupPeriodId}`,
+              text: `Their side goes from ${points(sends.sideBeforeTenths)} to ${points(sends.sideAfterTenths)}. Posts publicly on ESPN's activity feed.`,
+            }
+      }
     />
   );
 }
@@ -176,6 +180,7 @@ function Actions({
   }
   const { primary, links } = detailActions(detail);
   if (detail.actions.includes("reverse")) return <ReverseForm detail={detail} />;
+  if (detail.reverseFirst !== null) return <ReverseLater later={detail.reverseFirst} />;
   if (primary === null && links.length === 0) return null;
   return (
     <section className="actions" aria-label="Actions">
@@ -223,7 +228,7 @@ function ActionForm({
   );
 }
 
-const OPEN_FORMS = ["override", "complete", "complete-adjustment", "reject"] as const;
+const OPEN_FORMS = ["override", "complete", "reject"] as const;
 type OpenFormName = (typeof OPEN_FORMS)[number];
 const isOpenForm = (form: string | undefined): form is OpenFormName =>
   OPEN_FORMS.some((each) => each === form);
@@ -242,9 +247,7 @@ function OpenForm({
   const failed = status === "invalid_form";
   if (form === "override") return <OverrideForm detail={detail} failed={failed} />;
   if (form === "reject") return <RejectForm detail={detail} failed={failed} ownTeam={ownTeam} />;
-  return (
-    <CompleteForm detail={detail} failed={failed} adjustmentOnly={form === "complete-adjustment"} />
-  );
+  return <CompleteForm detail={detail} failed={failed} />;
 }
 
 function FormPanel({ title, id, children }: { title: string; id: string; children: ReactNode }) {
@@ -277,7 +280,7 @@ function OverrideForm({ detail, failed }: { detail: Found; failed: boolean }) {
           label="Adjustment instead"
           inputMode="decimal"
           required
-          hint={`Computed: ${computed === null ? "none" : signedPoints(computed)}.`}
+          hint={computed === null ? "Computed: —" : `Computed: ${signedPoints(computed)}.`}
           error={failed ? "Enter an adjustment like −18.0." : undefined}
         />
         <Button variant="primary" type="submit">
@@ -289,41 +292,40 @@ function OverrideForm({ detail, failed }: { detail: Found; failed: boolean }) {
   );
 }
 
-function CompleteForm({
-  detail,
-  failed,
-  adjustmentOnly,
-}: {
-  detail: Found;
-  failed: boolean;
-  adjustmentOnly: boolean;
-}) {
+function CompleteForm({ detail, failed }: { detail: Found; failed: boolean }) {
   const { request, adjustment } = detail;
-  const records = adjustment.overrideTenths ?? adjustment.computedTenths;
-  const days = Array.from({ length: 7 }, (_, index) => request.requestDay + index);
+  const verifiedDay = request.lineupState === "verified" ? request.effectiveDay : null;
+  const countedFrom = verifiedDay ?? adjustment.effectiveDay ?? request.requestDay;
+  const weekFromRequest = Array.from({ length: 7 }, (_, index) => request.requestDay + index);
+  const days = adjustment.days ?? weekFromRequest;
   return (
     <FormPanel title="Settle by hand" id="complete">
       <ActionForm detail={detail} action="complete">
-        <SelectField
-          id="complete-day"
-          name="effectiveDay"
-          label={`First day ESPN showed ${surname(request.replacementName)} active`}
-          hint={`Days before it take ${surname(request.injuredName)}'s points off.`}
-          error={failed ? "That day can't be used for this request." : undefined}
-          options={days.map((day) => ({
-            value: String(day),
-            label: `${dayLabel(request, day)}${day === request.requestDay ? " (the request's day)" : ""}`,
-          }))}
+        {verifiedDay === null && (
+          <>
+            <SelectField
+              id="complete-day"
+              name="effectiveDay"
+              label={`First day ESPN showed ${surname(request.replacementName)} active`}
+              hint={`Days before it take ${surname(request.injuredName)}'s points off.`}
+              error={failed ? "That day can't be used for this request." : undefined}
+              defaultValue={String(countedFrom)}
+              options={days.map((day) => ({
+                value: String(day),
+                label: `${dayLabel(request, day)}${day === request.requestDay ? " (the request's day)" : ""}`,
+              }))}
+            />
+            <label className="check">
+              <input type="checkbox" name="adjustmentOnly" value="1" />
+              <span>{"Adjustment only: the lineup wasn't changed on ESPN"}</span>
+            </label>
+          </>
+        )}
+        <RecordedAmounts
+          adjustment={adjustment}
+          from={dayLabel(request, countedFrom)}
+          verified={verifiedDay !== null}
         />
-        <label className="check">
-          <input type="checkbox" name="adjustmentOnly" value="1" defaultChecked={adjustmentOnly} />
-          <span>{"Adjustment only: the lineup wasn't changed on ESPN"}</span>
-        </label>
-        {/* FS-DETAIL-12: the amount it records, an override over the computed one. */}
-        <div className="kv">
-          <span className="k">Adjustment</span>
-          <span className="v">{records === null ? "—" : signedPoints(records)}</span>
-        </div>
         <Button variant="primary" type="submit">
           Settle by hand
         </Button>
@@ -331,6 +333,32 @@ function CompleteForm({
       <Cancel />
     </FormPanel>
   );
+}
+
+// FS-DETAIL-12: the amount settling records: an override whatever the form says, else the computed
+// one for the day it counts from, or for a lineup never changed; a dash while ESPN's week can't
+// give one.
+function RecordedAmounts({
+  adjustment,
+  from,
+  verified,
+}: {
+  adjustment: Found["adjustment"];
+  from: string;
+  verified: boolean;
+}) {
+  const { overrideTenths, computedTenths, effectiveDay, adjustmentOnlyTenths } = adjustment;
+  const rows: [string, number | null][] =
+    overrideTenths !== null
+      ? [["Adjustment", overrideTenths]]
+      : [[`Adjustment from ${from}`, effectiveDay === null ? null : computedTenths]];
+  if (overrideTenths === null && !verified) rows.push(["Adjustment only", adjustmentOnlyTenths]);
+  return rows.map(([k, tenths]) => (
+    <div key={k} className="kv">
+      <span className="k">{k}</span>
+      <span className="v">{signedPoints(tenths)}</span>
+    </div>
+  ));
 }
 
 function RejectForm({
@@ -383,6 +411,20 @@ function ReverseForm({ detail }: { detail: Found }) {
         </Button>
       </ActionForm>
     </ReversePanel>
+  );
+}
+
+// Undoing this swap's adjustment would leave a later one's wrong, so the later goes first.
+function ReverseLater({ later }: { later: NonNullable<Found["reverseFirst"]> }) {
+  return (
+    <FormPanel title="Reverse" id="reverse">
+      <p className="text-[14px] text-text-2">
+        <Link className="underline" href={`/commish/requests/${later.requestId}`}>
+          {swapName(later)}
+        </Link>
+        {" came later and counts this adjustment. Take that one back first."}
+      </p>
+    </FormPanel>
   );
 }
 
@@ -455,7 +497,7 @@ function Adjustment({ detail }: { detail: Found }) {
   return (
     <AdjustmentPanel
       reader="commissioner"
-      total={shown === null || shown === 0 ? null : signedPoints(shown)}
+      total={shown === 0 ? null : signedPoints(shown)}
       state={appliedTenths === null ? "Projected" : "Final"}
       notice={
         rows.length === 0 ? undefined : (
@@ -469,10 +511,10 @@ function Adjustment({ detail }: { detail: Found }) {
           </div>
         )
       }
-      lines={breakdown.map((line) => ({
+      lines={(addUpTo(breakdown, shown) ? breakdown : []).map((line) => ({
         who: `${surname(line.name)} · ${dayLabel(request, line.day)}`,
         amount: signedPoints(line.tenths),
-        kind: adjustmentKind(line.why),
+        kind: adjustmentKind(line),
       }))}
     />
   );

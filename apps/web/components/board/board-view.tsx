@@ -26,6 +26,7 @@ import {
   AFTER_LAST_GAME,
   commissionerWord,
   dayChangeNote,
+  forfeitText,
   gamesText,
   headlineSentence,
   nextGameLine,
@@ -284,7 +285,7 @@ function StarterCard({
       face={faceImageProps(String(starter.playerId), 256, { eager: true })}
       teamLine={`${starter.proTeam} · ${starter.position}`}
       nextGame={nextGameLine(starter.nextGame, games === 0, context.zone)}
-      forfeit={points(starter.forfeitTenths / 10)}
+      forfeit={forfeitText(starter.forfeitTenths)}
       days={starter.startingDays.map(startingDayText)}
       games={gamesText(games)}
       stats={statLine(starter)}

@@ -28,6 +28,12 @@ export function computedRecord(lines: readonly AdjustmentLine[]): {
   return { computed: { lines: [...lines] } };
 }
 
+// Kept lines as they come back from the database; null for anything else.
+export function adjustmentLinesOf(kept: unknown): AdjustmentLine[] | null {
+  const parsed = linesSchema.safeParse(kept);
+  return parsed.success ? parsed.data : null;
+}
+
 // The lines a snapshot kept; null for a snapshot that kept no computation.
 export function computedLinesOf(snapshotPayload: unknown): AdjustmentLine[] | null {
   const parsed = computedSchema.safeParse(snapshotPayload);

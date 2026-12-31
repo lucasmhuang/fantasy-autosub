@@ -36,6 +36,7 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
     matchupPeriodId: 2,
     adjustmentTenths: -465,
     adjustmentIsFinal: false,
+    overridden: false,
     effectiveDay: null,
     rehearsal: false,
     ...request,
@@ -286,7 +287,7 @@ describe("RequestPageView", () => {
   });
 
   // FS-REQUEST-14: the credit line's footnote names the earlier swap it gives back.
-  it("names the earlier swap an Earlier credit line gives back", () => {
+  it("names the earlier swap its lines undo", () => {
     const text = textOf(
       render(
         view(
@@ -294,7 +295,8 @@ describe("RequestPageView", () => {
           {
             canWithdraw: false,
             breakdown: [
-              { day: 7, name: "Damian Lillard", tenths: -63, why: "earlier_credit_forfeited" },
+              { day: 7, name: "Damian Lillard", tenths: -120, why: "earlier_credit_forfeited" },
+              { day: 8, name: "Damian Lillard", tenths: 57, why: "earlier_credit_forfeited" },
             ],
             creditGivenBackFor: "Tyrese Maxey",
           }
@@ -302,10 +304,47 @@ describe("RequestPageView", () => {
       )
     );
 
-    expect(text).toContain("Earlier credit given back");
+    expect(text).toContain("−12.0Earlier credit given back");
+    expect(text).toContain("+5.7Already taken off in an earlier swap");
     expect(text).toContain(
-      "Lillard's −6.3 is the credit he earned replacing Maxey on Mon Oct 26, which this swap gives back."
+      "Lillard came in for Maxey earlier this week, so only the points that counted for him come off."
     );
+  });
+
+  it("says who sets an adjustment InjurySub can't compute, never that nothing is owed", () => {
+    const unset = textOf(
+      render(view({ status: "needs_review", adjustmentTenths: null }, { breakdown: [] }))
+    );
+    const set = textOf(
+      render(
+        view(
+          {
+            status: "completed_manually",
+            adjustmentTenths: -45,
+            adjustmentIsFinal: true,
+            overridden: true,
+          },
+          {
+            breakdown: [
+              { day: 7, name: "Damian Lillard", tenths: -300, why: "injured_credited_before_swap" },
+            ],
+            canWithdraw: false,
+          }
+        )
+      )
+    );
+
+    expect(unset).toContain("AdjustmentProjected—Sam sets this one.");
+    expect(set).toContain("AdjustmentFinal−4.5Set by Sam.");
+    expect(set).not.toContain("−30.0");
+  });
+
+  it("doesn't say the commissioner set an amount InjurySub posted without its lines", () => {
+    const posted = { status: "completed", adjustmentTenths: -45, adjustmentIsFinal: true } as const;
+    const text = textOf(render(view(posted, { breakdown: [], canWithdraw: false })));
+
+    expect(text).toContain("AdjustmentFinal−4.5");
+    expect(text).not.toContain("Set by Sam");
   });
 
   // FS-REQUEST-15: the reversal cancels the adjustment with one final line, and the record says

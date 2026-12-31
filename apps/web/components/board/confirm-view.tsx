@@ -15,7 +15,7 @@ import { faceImageProps, logoImageProps } from "../../lib/server/images";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
 import type { ConfirmationView } from "../../lib/server/requests";
 import { FreshTime } from "../shell/fresh-time";
-import { commissionerWord, points, signedPoints } from "./board-copy";
+import { commissionerWord, forfeitText, points, signedPoints } from "./board-copy";
 import {
   adjustmentKind,
   afterYouConfirm,
@@ -23,6 +23,7 @@ import {
   confirmRoute,
   confirmSubtitle,
   lineupChangeRows,
+  unknownAdjustment,
   weekStrip,
 } from "./confirm-copy";
 import { ConfirmSubmit } from "./confirm-submit";
@@ -48,8 +49,8 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
   const route = confirmRoute(view.option.status, view.route);
   const edit = view.option.edit ?? { items: [], movedStarters: 0 };
   const amount = signedPoints(view.projection?.totalTenths ?? 0);
-  const chained = view.cameInFor !== null;
-  const owed = (view.projection?.lines.length ?? 0) > 0;
+  const unknown = view.unknownEarlier !== null;
+  const owed = (view.projection?.totalTenths ?? 0) !== 0;
   const chooseHref = `/app/requests/new?injured=${view.starter.playerId}`;
   const changes = lineupChangeRows(edit, route === "review");
   return (
@@ -88,7 +89,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
         <SectionHeader id="h-after">After you confirm</SectionHeader>
         <p>
           {afterYouConfirm(
-            { route, edit, amount, owed, rulesHeld: view.rulesHeld === true, chained },
+            { route, edit, amount, owed, rulesHeld: view.rulesHeld === true, unknown },
             commissioner
           )}
         </p>
@@ -102,7 +103,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
         <ConfirmSubmit
           label={confirmButtonLabel(
             route,
-            chained ? null : owed ? amount : "0.0",
+            unknown ? null : owed ? amount : "0.0",
             commissioner,
             view.changedFrom !== null
           )}
@@ -130,7 +131,7 @@ function SwapPair({ view }: { view: Confirmable }) {
           surname={surname(starter.name)}
           team={starter.proTeam}
           face={faceImageProps(String(starter.playerId), 170, { eager: true })}
-          number={points(starter.forfeitTenths / 10)}
+          number={forfeitText(starter.forfeitTenths)}
           numberLabel="Forfeits"
           fact={`${starter.slot} · ${starter.proTeam}`}
           finish={suspended ? "suspended" : "out"}
@@ -196,36 +197,29 @@ function BeforeRequestPoints({ view, zone }: { view: Confirmable; zone: string }
 
 function Adjustment(props: { view: Confirmable; route: string; commissioner: string }) {
   const { view, commissioner } = props;
-  if (view.cameInFor !== null) {
-    return (
-      <Notice tone="wait">
-        {`${surname(view.starter.name)} came in for ${surname(view.cameInFor)} this week, so ${commissioner} sets the adjustment.`}
-      </Notice>
-    );
+  if (view.unknownEarlier !== null) {
+    return <Notice tone="wait">{unknownAdjustment(view.unknownEarlier, commissioner)}</Notice>;
   }
   const lines = view.projection?.lines ?? [];
   const dates = new Map(view.week.days.map((day) => [day.scoringPeriodId, day.date]));
-  const held = view.rulesHeld === true && (
+  const total = view.projection?.totalTenths ?? 0;
+  const held = view.rulesHeld === true && total !== 0 && (
     <Notice tone="wait">
       {`${commissioner} posts this adjustment by hand: the league's ESPN settings differ from InjurySub's.`}
     </Notice>
   );
   if (lines.length === 0) {
-    return (
-      <AdjustmentPanel
-        total={null}
-        state="Projected"
-        lines={[]}
-        notice={held || undefined}
-        foot={`${surname(view.starter.name)} hadn't played this week, so nothing is owed.`}
-      />
-    );
+    return <AdjustmentPanel total={null} state="Projected" lines={[]} />;
   }
   const netByDay = new Map<number, number>();
-  for (const line of lines) netByDay.set(line.day, (netByDay.get(line.day) ?? 0) + line.tenths);
+  for (const line of lines) {
+    const net = (netByDay.get(line.day) ?? 0) + line.tenths;
+    if (net === 0) netByDay.delete(line.day);
+    else netByDay.set(line.day, net);
+  }
   return (
     <AdjustmentPanel
-      total={signedPoints(view.projection?.totalTenths ?? 0)}
+      total={total === 0 ? null : signedPoints(total)}
       state="Projected"
       notice={held || undefined}
       lines={lines.map((line) => {
@@ -233,11 +227,15 @@ function Adjustment(props: { view: Confirmable; route: string; commissioner: str
         return {
           who: `${surname(line.name)}${date ? ` · ${espnDayLabel(date)}` : ""}`,
           amount: signedPoints(line.tenths),
-          kind: adjustmentKind(line.why),
+          kind: adjustmentKind(line),
         };
       })}
       strip={<WeekStrip {...weekStrip(view.week.days, netByDay)} />}
-      foot={props.route === "review" ? "Can change until the swap shows on ESPN." : PUBLIC}
+      foot={
+        props.route === "review" || total === 0
+          ? "Can change until the swap shows on ESPN."
+          : PUBLIC
+      }
     />
   );
 }

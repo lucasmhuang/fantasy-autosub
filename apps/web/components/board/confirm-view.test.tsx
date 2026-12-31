@@ -83,7 +83,7 @@ const view = (fields: Partial<Confirmable> = {}): Confirmable => ({
     lines: [{ day: 7, name: "Damian Lillard", tenths: -465, why: "injured_credited_before_swap" }],
   },
   rulesHeld: false,
-  cameInFor: null,
+  unknownEarlier: null,
   idempotencyKey: "33333333-3333-4333-8333-333333333333",
   editShown: "digest",
   matchupPeriodId: 2,
@@ -180,10 +180,13 @@ describe("ConfirmView", () => {
   });
 
   it("says nothing is owed before his first points", () => {
-    const text = textOf(render({ projection: { totalTenths: 0, lines: [] } }));
+    const projection = { totalTenths: 0, lines: [] };
+    const text = textOf(render({ projection }));
 
     expect(text).toContain("No adjustment");
-    expect(text).toContain("Lillard hadn't played this week, so nothing is owed.");
+    // He may have scored on the bench.
+    expect(text).not.toContain("hadn't played");
+    expect(textOf(render({ projection, rulesHeld: true }))).not.toContain("by hand");
     expect(text).toContain("The swap goes to ESPN now.");
     expect(text).toContain("Confirm swap · 0.0");
   });
@@ -220,15 +223,44 @@ describe("ConfirmView", () => {
     );
   });
 
-  // The worker holds it (A20), so no amount is promised.
-  it("shows no amount for a starter who came in through an earlier swap, and who sets it", () => {
-    const text = textOf(render({ cameInFor: "Jayson Tatum" }));
+  // The worker holds it, so no amount is promised.
+  it("shows no amount while an earlier swap leaves it unknown, naming that swap", () => {
+    const unknownEarlier = {
+      requestId: "earlier",
+      injuredName: "Jayson Tatum",
+      replacementName: "Damian Lillard",
+      settled: false,
+    };
+    const text = textOf(
+      render({
+        unknownEarlier,
+        projection: null,
+        starter: { ...view().starter, forfeitTenths: null },
+      })
+    );
 
-    expect(text).toContain("Lillard came in for Tatum this week, so Sam sets the adjustment.");
+    expect(text).toContain("Lillard in for Tatum isn't settled yet, so Sam sets this adjustment.");
+    expect(text).toContain("—Forfeits");
+    expect(textOf(render({ unknownEarlier: { ...unknownEarlier, settled: true } }))).toContain(
+      "Lillard in for Tatum can't be counted, so Sam sets this adjustment."
+    );
     expect(text).toContain("The swap goes to ESPN now. Sam sets the adjustment.");
     expect(text).toMatch(/Confirm swapBack to replacements/);
     expect(text).not.toContain("−46.5 posts");
     expect(text).not.toContain("Projected");
+  });
+
+  it("says nothing posts when earlier swaps leave nothing owed, with the lines that say why", () => {
+    const lines = [
+      { day: 7, name: "Damian Lillard", tenths: -205, why: "injured_credited_before_swap" },
+      { day: 7, name: "Damian Lillard", tenths: 205, why: "earlier_credit_forfeited" },
+    ] as const;
+    const text = textOf(render({ projection: { totalTenths: 0, lines: [...lines] } }));
+
+    expect(text).toContain("No adjustment");
+    expect(text).toContain("+20.5Already taken off in an earlier swap");
+    expect(text).not.toContain("+0.0");
+    expect(text).not.toMatch(/posts/);
   });
 
   it("lists a one-move rearrangement's changes", () => {

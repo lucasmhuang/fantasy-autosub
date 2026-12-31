@@ -42,7 +42,6 @@ function scripted(scenario: ScenarioName, change?: TeamWeekChange): void {
   setWebEspn(createEspnReadClient({ mode: "scripted", scenario }), change);
 }
 
-// A player's line on one day of the read, active or benched.
 function withDesignation(playerId: number, status: "DAY_TO_DAY"): TeamWeekChange {
   return (read) => ({
     ...read,
@@ -277,32 +276,6 @@ describe("POST /requests", () => {
           { playerId: EDEY, fromSlot: "BE", toSlot: "UTIL" },
         ],
       });
-    }
-  );
-
-  webDbTest(
-    "says on Confirm who the starter came in for earlier that week, when the request still counts",
-    async ({ database }) => {
-      const { db } = database.connection;
-      scripted("one-out-starter");
-      await insertInventedRequest(db, {
-        status: "completed",
-        reviewReason: null,
-        lineupState: "verified",
-        injuredPlayerId: TATUM,
-        injuredName: "Jayson Tatum",
-        replacementPlayerId: LILLARD,
-        replacementName: "Damian Lillard",
-      });
-      const shown = async () => {
-        const ask = { teamId: 1, injuredId: LILLARD, replacementId: FEARS };
-        const view = await loadConfirmation(ask);
-        return view.status === "confirm" ? view.cameInFor : view.status;
-      };
-
-      expect(await shown()).toBe("Jayson Tatum");
-      await db.update(subRequests).set({ status: "reversed" });
-      expect(await shown()).toBeNull();
     }
   );
 

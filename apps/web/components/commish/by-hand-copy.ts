@@ -2,7 +2,7 @@ import type { SubRequestRecord } from "@injurysub/db";
 import { espnDayLabel, formatRecentMoment, slotLabel } from "@injurysub/domain";
 import type { ManualSteps } from "../../lib/server/commish";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
-import { surname } from "../board/option-copy";
+import { surname, swapName } from "../board/option-copy";
 
 type Reading = { zone: string; now: Date };
 type Request = Pick<
@@ -14,6 +14,7 @@ type Request = Pick<
   | "requestMoment"
   | "requestDay"
   | "matchupPeriodId"
+  | "lineupState"
 >;
 
 export type HandStepWords = {
@@ -25,7 +26,12 @@ export type HandStepWords = {
   value?: { text: string; long?: boolean; what: string };
 };
 
-export type HandNote = { tone: "stop" | "warn"; text: string };
+// A note may open with a link to the request it names.
+export type HandNote = {
+  tone: "stop" | "warn";
+  text: string;
+  request?: { requestId: string; name: string };
+};
 
 export type ByHandWords =
   | { kind: "none" }
@@ -55,9 +61,12 @@ export function dayLabel(request: Pick<Request, "requestMoment" | "requestDay">,
   return espnDayLabel(shifted.toISOString().slice(0, 10));
 }
 
+// The form asks the day only for a lineup InjurySub didn't read back itself.
 const DONE_STEP = (request: Request): HandStepWords => ({
   title: "Then settle it here",
-  text: `Give the first day ESPN showed ${surname(request.replacementName)} active.`,
+  ...(request.lineupState === "verified"
+    ? {}
+    : { text: `Give the first day ESPN showed ${surname(request.replacementName)} active.` }),
 });
 
 // What the commissioner does by hand on ESPN (FS-DETAIL-7, -8, -24, FM-DETAIL-1 to -5), from
@@ -72,13 +81,23 @@ export function byHandWords(
   }
   const readAt = `From ESPN ${when(steps.readAt, reading)}`;
   if (steps.status === "unavailable") {
+    if (steps.deltaTenths === null) {
+      const text =
+        "ESPN is past this week, so the adjustment can't be computed. Set an override first.";
+      return {
+        kind: "steps",
+        readAt,
+        notes: [{ tone: "stop", text }],
+        steps: [DONE_STEP(request)],
+      };
+    }
     return {
       kind: "steps",
       readAt,
       notes: [
         {
           tone: "stop",
-          text: "ESPN is past this week, so only the adjustment can go on. To change it, set an override first.",
+          text: "ESPN is past this week, so only the adjustment can go on.",
         },
       ],
       steps: [
@@ -110,14 +129,18 @@ function readyNotes(steps: Ready, request: Request): HandNote[] {
     });
   }
   if (steps.adjustment === null && steps.heldForEarlier !== null) {
+    const { requestId, settled } = steps.heldForEarlier;
     notes.push({
       tone: "stop",
-      text: `${surname(request.replacementName)} came in through an earlier request this week, so the adjustment can't be computed. Set an override first.`,
+      request: { requestId, name: swapName(steps.heldForEarlier) },
+      text: settled
+        ? "moved the same player and can't be counted. Set an override first."
+        : "moved the same player and isn't settled. Settle it first, or set an override.",
     });
   } else if (steps.adjustment === null) {
     notes.push({
       tone: "stop",
-      text: `No adjustment: ${starter} hadn't played this week before the request.`,
+      text: "No adjustment is owed.",
     });
   } else if (steps.adjustment.reason === null) {
     notes.push({
@@ -160,7 +183,7 @@ function lineupStep(
   team: string,
   reading: Reading
 ): HandStepWords | null {
-  const title = `Lineup, ${team}, ${dayLabel(request, request.requestDay)}`;
+  const title = `Lineup, ${team}, ${dayLabel(request, steps.effectiveDay)}`;
   if (steps.lineupDoneAt !== null) {
     return { title, text: `Done: on ESPN ${when(steps.lineupDoneAt, reading)}.`, done: true };
   }

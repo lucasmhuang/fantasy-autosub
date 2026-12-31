@@ -115,6 +115,11 @@ export function points(value: number): string {
   return tenths(value);
 }
 
+// What a swap forfeits, or a dash while an earlier swap leaves it unknown.
+export function forfeitText(forfeitTenths: number | null): string {
+  return forfeitTenths === null ? "—" : points(forfeitTenths / 10);
+}
+
 // An adjustment, signed with a real minus, or a dash with none.
 export function signedPoints(amountTenths: number | null): string {
   if (amountTenths === null) return "—";

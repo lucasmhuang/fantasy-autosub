@@ -17,7 +17,7 @@ import { faceImageProps } from "../../lib/server/images";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
 import type { RequestView, SentEditMove } from "../../lib/server/request-view";
 import { commissionerWord, signedPoints } from "./board-copy";
-import { adjustmentKind } from "./confirm-copy";
+import { addUpTo, adjustmentKind } from "./confirm-copy";
 import { arrivalMotion } from "./live-request-state";
 import { surname } from "./option-copy";
 import {
@@ -109,7 +109,7 @@ export function RequestPageView({
             {tracked && (
               <Tracker
                 steps={trackerSteps(request.status, view.tracker, {
-                  owed: view.breakdown.length > 0,
+                  owed: request.adjustmentTenths !== 0,
                   zone,
                 })}
               />
@@ -122,7 +122,7 @@ export function RequestPageView({
           <WhatEspnShows view={view} reading={reading} />
           <EspnSilent view={view} reading={reading} />
           <Withdraw view={view} />
-          <Adjustment view={view} />
+          <Adjustment view={view} commissioner={reading.commissioner} />
           <RecordList
             collapsed
             events={view.events.map((event) => ({
@@ -300,7 +300,7 @@ function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
         when: "Not sent",
       },
     ];
-    if (view.breakdown.length > 0)
+    if (request.adjustmentTenths !== 0)
       lines.push({ kind: "pending", text: `Adjustment ${amount}`, when: "Not sent" });
     return <ReadBack title="Would have sent" lines={lines} />;
   }
@@ -316,7 +316,7 @@ function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
       when: on(tracker.lineupVerifiedAt),
     },
   ];
-  if (view.breakdown.length > 0) {
+  if (request.adjustmentTenths !== 0) {
     lines.push({
       kind: "ok",
       text: `${amount} adjustment, week ${request.matchupPeriodId}`,
@@ -369,35 +369,30 @@ function reversalAmount(request: Found["request"]): string | undefined {
   return cancelled === null || cancelled === 0 ? undefined : signedPoints(-cancelled);
 }
 
-function Adjustment({ view }: { view: Found }) {
+function Adjustment({ view, commissioner }: { view: Found; commissioner: string }) {
   const { request } = view;
   if (STOPPED.includes(request.status)) return null;
   if (request.status === "reversed") return <ReversalAdjustment view={view} />;
   const state = request.adjustmentIsFinal ? "Final" : "Projected";
-  if (view.breakdown.length === 0) {
-    return (
-      <AdjustmentPanel
-        total={null}
-        state={state}
-        lines={[]}
-        foot={[
-          `${surname(request.injuredName)} hadn't played this week, so nothing is owed.`,
-          ...tookEffect(view),
-        ].join(" ")}
-      />
-    );
+  const { adjustmentTenths } = request;
+  const total = adjustmentTenths === 0 ? null : signedPoints(adjustmentTenths);
+  if (!addUpTo(view.breakdown, adjustmentTenths)) {
+    const who = adjustmentTenths === null ? `${commissioner} sets this one.` : null;
+    const set = request.overridden ? `Set by ${commissioner}.` : null;
+    const foot = [who ?? set, ...tookEffect(view)].filter((note) => note !== null).join(" ");
+    return <AdjustmentPanel total={total} state={state} lines={[]} foot={foot || undefined} />;
   }
   const dateOf = (day: number) => dateOfDay(view, day);
   return (
     <AdjustmentPanel
-      total={signedPoints(request.adjustmentTenths)}
+      total={total}
       state={state}
       lines={view.breakdown.map((line) => ({
         who: `${surname(line.name)} · ${dateOf(line.day)}`,
         amount: signedPoints(line.tenths),
-        kind: adjustmentKind(line.why),
+        kind: adjustmentKind(line),
       }))}
-      foot={adjustmentFoot(view, dateOf)}
+      foot={adjustmentFoot(view)}
     />
   );
 }
@@ -418,13 +413,12 @@ function tookEffect(view: Found): string[] {
   return [`Took effect ${dateOfDay(view, effectiveDay)}.`];
 }
 
-// The earlier swap a credit line gives back (FS-REQUEST-14), then, until final, that it can change.
-function adjustmentFoot(view: Found, dateOf: (day: number) => string): string | undefined {
-  const credit = view.breakdown.find((line) => line.why === "earlier_credit_forfeited");
+// Why an earlier swap's lines are here (FS-REQUEST-14), then, until final, that it can change.
+function adjustmentFoot(view: Found): string | undefined {
   const notes = [
-    credit === undefined || view.creditGivenBackFor === null
+    view.creditGivenBackFor === null
       ? null
-      : `${surname(credit.name)}'s ${signedPoints(credit.tenths)} is the credit he earned replacing ${surname(view.creditGivenBackFor)} on ${dateOf(credit.day)}, which this swap gives back.`,
+      : `${surname(view.request.injuredName)} came in for ${surname(view.creditGivenBackFor)} earlier this week, so only the points that counted for him come off.`,
     view.request.adjustmentIsFinal ? null : "Can change until the swap shows on ESPN.",
     ...tookEffect(view),
   ].filter((note) => note !== null);

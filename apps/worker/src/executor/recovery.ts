@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   type AdjustmentStepOutcome,
   complete,
+  linesBehind,
   type MatchupNow,
   readMatchup,
   runAdjustmentStep,
@@ -205,7 +206,8 @@ async function completeRecovered(
     readback,
   });
   const found = { writeId: attempt.writeId, finalTenths, recovered: true };
-  return complete(context, request, { finalTenths, state: "verified", found }, now);
+  const lines = await linesBehind(context, request);
+  return complete(context, request, { finalTenths, state: "verified", found, lines }, now);
 }
 
 function unclearAdjustment(

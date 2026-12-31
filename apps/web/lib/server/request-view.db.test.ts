@@ -725,6 +725,22 @@ describe("loadRequestView: an earlier credit given back", () => {
   });
 });
 
+describe("loadRequestView: who set the amount", () => {
+  webDbTest.for([
+    { override: null, overridden: false },
+    { override: -45, overridden: true },
+    { override: 0, overridden: true },
+  ])("says whether the commissioner did (override $override)", async (each, { database }) => {
+    const { db } = database.connection;
+    const fields = { overrideAdjustmentTenths: each.override };
+    const requestId = await insertInventedRequest(db, fields);
+
+    expect(await loadRequestView({ teamId: 1, requestId })).toMatchObject({
+      request: { overridden: each.overridden },
+    });
+  });
+});
+
 // IF-CONFIRM-7, FM-CONFIRM-1 to -4: a refusal at Confirm is kept as a request, and its page says
 // what ESPN showed when the manager confirmed.
 describe("loadRequestView: a request refused at Confirm", () => {

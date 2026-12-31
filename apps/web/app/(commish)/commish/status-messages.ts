@@ -26,7 +26,10 @@ const messages: Record<string, RequestStatusMessage> = {
   ),
   not_found: danger("That request doesn't exist."),
   override_needed: danger(
-    "This starter came in through an earlier request this week, so the adjustment can't be computed. Set an override, then settle it by hand."
+    "An earlier swap this week leaves the adjustment unknown. Set an override first."
+  ),
+  later_swap_first: danger(
+    "A later swap counts this adjustment. Take that one back first; nothing was recorded."
   ),
   // The proving request (S9, S18, S19).
   proving_filed: success("Filed."),

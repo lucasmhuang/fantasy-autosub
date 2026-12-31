@@ -5,6 +5,7 @@ import { cn } from "../lib/cn";
 const KINDS = {
   start: "Forfeited while starting",
   credit: "Earlier credit given back",
+  returned: "Already taken off in an earlier swap",
   after: "After you asked",
   bench: "On the bench, after you asked",
   before: "Before you asked: doesn't count",
@@ -31,7 +32,7 @@ export type AdjustmentLine = {
 );
 
 export type AdjustmentPanelProps = {
-  // Signed; null when nothing is owed.
+  // Signed, or "—" when it isn't known; null when nothing is owed.
   total: string | null;
   // Projected until ESPN shows the day the swap took effect.
   state: "Projected" | "Final";

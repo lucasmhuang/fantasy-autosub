@@ -5,10 +5,10 @@ import { faceImageProps } from "../../lib/server/images";
 import { FreshTime } from "../shell/fresh-time";
 import {
   commissionerWord,
+  forfeitText,
   type NoTeamStatus,
   noOptionLines,
   noTeamCopy,
-  points,
 } from "./board-copy";
 import { surname } from "./option-copy";
 import { OptionCardFor, OptionGroups } from "./option-groups";
@@ -118,7 +118,7 @@ function ChooseHead({ starter }: { starter: BoardStarter }) {
         <div className="mt-(--space-4) text-[13px] text-text-meta">
           {`${starter.slot} slot · ${suspended ? "suspended · " : ""}a swap forfeits `}
           <b className={suspended ? "num text-wait" : "num text-out-strong"}>
-            {points(starter.forfeitTenths / 10)}
+            {forfeitText(starter.forfeitTenths)}
           </b>
         </div>
       </div>

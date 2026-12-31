@@ -12,6 +12,11 @@ export function surname(name: string): string {
   return rest.length === 0 ? name : rest.join(" ");
 }
 
+// A swap by its two players: "Murray in for Tatum".
+export function swapName(swap: { injuredName: string; replacementName: string }): string {
+  return `${surname(swap.replacementName)} in for ${surname(swap.injuredName)}`;
+}
+
 function minusPoints(points: number): string {
   return `−${(Math.round(points * 10) / 10).toFixed(1)}`;
 }

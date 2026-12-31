@@ -239,10 +239,10 @@ function doneSentence(view: Found): string {
 export type DetailActions = {
   primary:
     | { kind: "approve" | "reapprove"; label: string; shownTenths: number }
-    | { kind: "form"; form: "complete" | "complete-adjustment"; label: string }
+    | { kind: "form"; form: "complete"; label: string }
     | null;
   // Text buttons, each opening its form on this page; Reject last.
-  links: { form: "override" | "complete" | "complete-adjustment" | "reject"; label: string }[];
+  links: { form: "override" | "complete" | "reject"; label: string }[];
 };
 
 // One primary action, then the others as text buttons, Reject last (FS-DETAIL-3, -5, -17).
@@ -250,24 +250,6 @@ export function detailActions(view: Found): DetailActions {
   const { actions } = view;
   const primary = primaryAction(view);
   const links: DetailActions["links"] = [];
-  const reason = view.request.status === "needs_review" ? view.request.reviewReason : null;
-  // A held or changed amount's lineup is done: only the adjustment is left to post by hand.
-  if (reason === "adjustment_held_rules" || reason === "adjustment_changed") {
-    const adjustmentOnly = {
-      form: "complete-adjustment",
-      label: "Adjustment only, by hand",
-    } as const;
-    // Without a re-approval on offer, posting the adjustment by hand leads.
-    if (primary?.kind === "form") {
-      const links: DetailActions["links"] = actions.includes("override")
-        ? [{ form: "override", label: "Override" }]
-        : [];
-      return { primary: { kind: "form", ...adjustmentOnly }, links };
-    }
-    if (actions.includes("complete")) links.push(adjustmentOnly);
-    if (actions.includes("override")) links.push({ form: "override", label: "Override" });
-    return { primary, links };
-  }
   if (actions.includes("override")) links.push({ form: "override", label: "Override" });
   if (actions.includes("complete") && primary?.kind !== "form") {
     links.push({ form: "complete", label: "Settle by hand" });

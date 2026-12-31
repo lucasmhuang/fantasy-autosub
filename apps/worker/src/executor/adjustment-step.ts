@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import {
   appendEvent,
   type DatabaseExecutor,
-  findEarlierCreditingRequest,
   getRequestDetail,
   insertSnapshot,
+  listEarlierSwaps,
   type RequestPatch,
   readLeagueSettings,
   recordWriteReadback,
@@ -15,16 +15,15 @@ import {
   ADJUSTMENT_REASON_MAX_LENGTH,
   type AdjustmentDecision,
   type AdjustmentLine,
-  type AdjustmentResult,
   adjustmentReasonEntry,
   composeReason,
-  computeAdjustment,
   computedRecord,
   decideAdjustment,
   executorTransition,
   findRequestEntry,
-  playerDayPoints,
   type ReviewReason,
+  type SwapAdjustment,
+  swapAdjustment,
   targetSideAdjustment,
   toTenths,
   type WriteGate,
@@ -81,23 +80,15 @@ export async function runAdjustmentStep(
   request: SubRequestRecord,
   rehearsal: Rehearsal | null = null
 ): Promise<AdjustmentStepOutcome> {
-  // A20: the starter came in through an earlier request this week, whose credit to him the
-  // amount would have to forfeit. The app can't work that out yet (plan Revision 28), so the
-  // commissioner settles it; the lineup stays as it is.
-  const earlier = await findEarlierCreditingRequest(context.connection.db, request);
-  if (earlier !== null) {
-    const found = { detail: "chained_credit", earlierRequestId: earlier.requestId };
-    return review(context, request, "adjustment_failed", found, "held");
-  }
   const facts = await readFacts(context, request);
   if (facts === null) return { kind: "unsettled" };
   if (facts.teamWeek.week.matchupPeriodId !== request.matchupPeriodId) {
     return writeAfterItsWeek(context, request, facts.rules);
   }
   const effectiveDay = rehearsal?.effectiveDay ?? request.effectiveDay;
-  const computed = computeFor(request, facts.teamWeek, effectiveDay);
+  const computed = await computeFor(context, request, facts.teamWeek, effectiveDay);
   if (!computed.ok) {
-    return review(context, request, "adjustment_failed", { detail: computed.reason }, "held");
+    return review(context, request, "adjustment_failed", whyNot(computed), "held");
   }
   const amount = { computedTenths: computed.totalTenths, lines: computed.lines };
   const readNow = () => readMatchup(context, request);
@@ -190,27 +181,35 @@ async function readFacts(
   return "code" in read ? null : read.value;
 }
 
-// Chained credits from an earlier request (Dec-D13) aren't gathered yet, as at Confirm.
-function computeFor(
+// The lines behind a request's amount, for a completion that found it on ESPN; none when ESPN can't
+// be read or no amount can be computed. Whoever counts them checks they account for the amount.
+export async function linesBehind(
+  context: WriteStepContext,
+  request: SubRequestRecord
+): Promise<AdjustmentLine[]> {
+  const read = await readEspn(context, () => context.espn.getTeamWeek(request.teamId));
+  if ("code" in read || read.value.week.matchupPeriodId !== request.matchupPeriodId) return [];
+  const computed = await computeFor(context, request, read.value, request.effectiveDay);
+  return computed.ok ? computed.lines : [];
+}
+
+async function computeFor(
+  context: WriteStepContext,
   request: SubRequestRecord,
   read: TeamWeekRead,
   effectiveDay: number | null
-): AdjustmentResult {
-  return computeAdjustment({
-    matchupDays: [...read.week.scoringPeriodIds],
-    requestDay: request.requestDay,
-    effectiveDay,
-    injured: {
-      playerId: request.injuredPlayerId,
-      creditedDays: playerDayPoints(read.days, request.injuredPlayerId, true),
-      earlierCredits: [],
-    },
-    replacement: {
-      playerId: request.replacementPlayerId,
-      days: playerDayPoints(read.days, request.replacementPlayerId, false),
-      tenthsAtRequest: request.replacementPointsAtRequestTenths ?? 0,
-    },
-  });
+): Promise<SwapAdjustment> {
+  const before = request.createdAt;
+  const earlier = await listEarlierSwaps(context.connection.db, { ...request, before });
+  return swapAdjustment({ read, request, effectiveDay, earlier });
+}
+
+// Why no amount could be computed. An earlier swap that can't be read leaves the amount to the
+// commissioner, and the lineup as it is.
+function whyNot(refused: Extract<SwapAdjustment, { ok: false }>): Record<string, unknown> {
+  return refused.reason === "earlier_swap_unknown"
+    ? { detail: "chained_credit", earlierRequestId: refused.earlier.requestId }
+    : { detail: refused.reason };
 }
 
 function hold(
@@ -447,8 +446,7 @@ type Completion = {
   finalTenths: number;
   state: "verified" | "not_owed" | "pending";
   found: Record<string, unknown>;
-  // The lines this run computed the amount from; none when it wasn't recomputed (a write after
-  // its week, a completion recovery found on ESPN).
+  // The lines the amount came from; none when it wasn't recomputed (a write after its week).
   lines?: readonly AdjustmentLine[];
 };
 
