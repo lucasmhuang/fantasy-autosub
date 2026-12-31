@@ -10,5 +10,13 @@ export default function AlertAmbiguousPreview(input: CommissionerAlertInput) {
 
 AlertAmbiguousPreview.PreviewProps = {
   ...ALERT_SAMPLE,
-  ...{ situation: { kind: "review", reason: "ambiguous" } },
+  ...{
+    situation: {
+      kind: "review",
+      reason: "ambiguous",
+      lineup: "unclear",
+      adjustmentMayBeOnEspn: false,
+      proving: false,
+    },
+  },
 } satisfies CommissionerAlertInput;

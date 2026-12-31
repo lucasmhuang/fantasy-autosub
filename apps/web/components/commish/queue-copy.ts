@@ -106,6 +106,8 @@ export function reasonSentence(
     })),
     at: facts?.reviewedAt ? when(facts.reviewedAt, reading) : null,
     espnAnswer: facts?.espnAnswer ?? null,
+    lineup: facts?.lineup,
+    adjustmentMayBeOnEspn: facts?.adjustmentMayBeOnEspn,
     sent: facts?.sentTenths == null ? null : signedPoints(facts.sentTenths),
     approved: facts?.approvedTenths == null ? null : signedPoints(facts.approvedTenths),
     held: facts?.heldTenths == null ? null : signedPoints(facts.heldTenths),

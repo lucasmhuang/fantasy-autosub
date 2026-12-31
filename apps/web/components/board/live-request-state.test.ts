@@ -193,6 +193,8 @@ describe("reviveRequestView", () => {
     },
     breakdown: [],
     commissionerReason: null,
+    lineup: "untouched",
+    adjustmentMayBeOnEspn: false,
     canWithdraw: false,
     delayed: false,
     notStarted: false,

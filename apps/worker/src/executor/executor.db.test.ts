@@ -2022,6 +2022,8 @@ describe("recovery", () => {
       expect((await detailOf(setup, requestId)).events.at(-1)?.payload).toMatchObject({
         detail: "adjustment_unclear",
       });
+      const [email] = await outbox(setup);
+      expect(email?.body).toContain("may already be on ESPN");
     }
   );
 
@@ -2464,7 +2466,10 @@ describe("a pass that keeps failing on one request", () => {
         failures: 5,
       });
       expect(await failedPassesOf(setup, stuck)).toHaveLength(4);
-      expect(await outbox(setup)).toHaveLength(1);
+      // The lineup went and no adjustment did, which is what the alert says.
+      const emails = await outbox(setup);
+      expect(emails).toHaveLength(1);
+      expect(emails[0]?.body).toContain("Lineup done; no adjustment was posted.");
 
       await expect(runExecutorPass(failing(setup, "checkLeagueRules"))).rejects.toThrow(RangeError);
       expect((await detailOf(setup, next)).request.status).toBe("executing");

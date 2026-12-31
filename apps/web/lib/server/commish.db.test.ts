@@ -4,11 +4,12 @@ import {
   type DatabaseExecutor,
   emailOutbox,
   enqueueEmail,
+  espnWrites,
   recordEspnAccess,
   recordTeamNames,
   writeLeagueSettings,
 } from "@injurysub/db";
-import { type LineupMove, planRecord } from "@injurysub/domain";
+import { adjustmentReasonEntry, type LineupMove, planRecord } from "@injurysub/domain";
 import { createEspnReadClient, type MatchupSide, type ScenarioName } from "@injurysub/espn";
 import { describe, expect } from "vitest";
 import { loadRequestDetail } from "./commish";
@@ -273,6 +274,7 @@ describe("loadRequestDetail", () => {
         effectiveDay: 8,
         days: [8, 9, 10, 11, 12, 13],
         adjustmentOnlyTenths: 0,
+        onEspnTenths: null,
       });
     }
   );
@@ -312,6 +314,7 @@ describe("loadRequestDetail", () => {
         effectiveDay: null,
         days: null,
         adjustmentOnlyTenths: null,
+        onEspnTenths: null,
       });
     }
   );
@@ -639,6 +642,145 @@ describe("loadRequestDetail: the by-hand steps", () => {
     }
   );
 
+  // The worker sent it, then couldn't confirm it: ESPN's note is what says it's there.
+  describe("an adjustment ESPN may already have", () => {
+    const requestMoment = new Date("2026-10-28T02:10:00Z");
+    const players = { injuredName: "Damian Lillard", replacementName: "Jeremiah Fears" };
+    const entry = adjustmentReasonEntry({ requestMoment, ...players }, -404);
+    const unclear = {
+      ...threeBeforeRequest,
+      requestMoment,
+      reviewReason: "ambiguous",
+      lineupState: "verified",
+      effectiveDay: 8,
+    } as const;
+
+    async function insertWrite(
+      db: DatabaseExecutor,
+      requestId: string,
+      failureCode: string | null
+    ) {
+      await db.insert(espnWrites).values({
+        ...{ writeId: randomUUID(), requestId, kind: "adjustment", teamId: 1, body: {} },
+        ...{ fencingToken: 1, status: failureCode === null ? "answered" : "failed", failureCode },
+      });
+    }
+
+    webDbTest("gives nothing to enter once ESPN's note names the request", async ({ database }) => {
+      const { db } = database.connection;
+      await automationOnForTeam1(db);
+      scripted("one-out-starter", withTeam1Adjustment(-35.3, `Earlier sub +5.1 | ${entry}`));
+      const requestId = await insertInventedRequest(db, unclear);
+      await insertWrite(db, requestId, null);
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({
+        facts: { lineup: "done", adjustmentMayBeOnEspn: true },
+        adjustment: { onEspnTenths: -404 },
+        instructions: {
+          ...{ sideTenths: -353, onEspnTenths: -404, mayBeOnEspn: false, adjustment: null },
+        },
+      });
+    });
+
+    webDbTest.for([
+      { override: -250, enterTenths: -199, noted: /^Earlier sub \+5\.1 \| .*-25\.0$/ },
+      { override: 0, enterTenths: 51, noted: /^Earlier sub \+5\.1$/ },
+    ])(
+      "gives the corrected total and note for an override of $override",
+      async ({ override, enterTenths, noted }, { database }) => {
+        const { db } = database.connection;
+        scripted("one-out-starter", withTeam1Adjustment(-35.3, `Earlier sub +5.1 | ${entry}`));
+        const fields = { ...unclear, overrideAdjustmentTenths: override };
+        const requestId = await insertInventedRequest(db, fields);
+
+        const detail = await loadRequestDetail({ requestId });
+
+        expect(detail).toMatchObject({ instructions: { adjustment: { enterTenths } } });
+        const steps = detail.status === "found" ? detail.instructions : null;
+        expect(steps?.status === "ready" && steps.adjustment?.reason).toMatch(noted);
+      }
+    );
+
+    webDbTest("offers no re-approval of one either", async ({ database }) => {
+      const { db } = database.connection;
+      await automationOnForTeam1(db);
+      scripted("one-out-starter", withTeam1Adjustment(-40.4, entry));
+      const requestId = await insertInventedRequest(db, {
+        ...unclear,
+        reviewReason: "adjustment_held_rules",
+        adjustmentState: "held",
+      });
+      await appendEvent(db, requestId, {
+        eventId: randomUUID(),
+        actorType: "system",
+        actorUserId: null,
+        eventType: "sent_to_review",
+        payload: { reason: "adjustment_held_rules", computedTenths: -404, mismatches: [] },
+        createdAt: at(30),
+      });
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({
+        actions: ["override", "complete"],
+        approval: null,
+      });
+    });
+
+    webDbTest(
+      "flags it past the request's week too, where no note is read",
+      async ({ database }) => {
+        const { db } = database.connection;
+        scripted("one-out-starter");
+        const past = { ...unclear, matchupPeriodId: 1, overrideAdjustmentTenths: -404 };
+        const requestId = await insertInventedRequest(db, past);
+        await insertWrite(db, requestId, null);
+
+        expect(await loadRequestDetail({ requestId })).toMatchObject({
+          instructions: { reason: "week_moved_on", deltaTenths: -404, mayBeOnEspn: true },
+        });
+      }
+    );
+
+    webDbTest("offers no approval of an amount ESPN's note already has", async ({ database }) => {
+      const { db } = database.connection;
+      await automationOnForTeam1(db);
+      scripted("one-out-starter", withTeam1Adjustment(-40.4, entry));
+      const requestId = await insertInventedRequest(db, { ...waitingForApproval, requestMoment });
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({ approval: null, sends: null });
+    });
+
+    webDbTest.for([
+      { label: "accepted", code: null, mayBe: true },
+      { label: "never answered", code: "outcome_unknown", mayBe: true },
+      { label: "declined", code: "espn_unavailable", mayBe: true },
+      { label: "refused outright", code: "write_refused", mayBe: false },
+    ])(
+      "flags the value by what became of the write ($label), whatever the reason",
+      async ({ code, mayBe }, { database }) => {
+        const { db } = database.connection;
+        scripted("one-out-starter", withTeam1Adjustment(-3, "Changed by hand"));
+        const reviewReason = "adjustment_failed" as const;
+        const requestId = await insertInventedRequest(db, { ...unclear, reviewReason });
+        await insertWrite(db, requestId, code);
+
+        expect(await loadRequestDetail({ requestId })).toMatchObject({
+          instructions: { mayBeOnEspn: mayBe, adjustment: { deltaTenths: -30 } },
+        });
+      }
+    );
+
+    webDbTest("flags nothing for a request that sent no adjustment", async ({ database }) => {
+      const { db } = database.connection;
+      scripted("one-out-starter");
+      const requestId = await insertInventedRequest(db, unclear);
+
+      expect(await loadRequestDetail({ requestId })).toMatchObject({
+        facts: { lineup: "done", adjustmentMayBeOnEspn: false },
+        instructions: { mayBeOnEspn: false },
+      });
+    });
+  });
+
   // ESPN's day runs on past the season's last matchup while its week stays: the lineup can't change.
   webDbTest(
     "asks for an override, never calling the amount none, once the season's last day has passed",
@@ -701,7 +843,7 @@ describe("loadRequestDetail: the by-hand steps", () => {
 
       expect(await loadRequestDetail({ requestId })).toMatchObject({
         actions: ["reverse"],
-        reversal: { currentTenths: 40, enterTenths: 70, appliedTenths: -30 },
+        reversal: { currentTenths: 40, enterTenths: 70, appliedTenths: -30, inNote: false },
       });
     }
   );

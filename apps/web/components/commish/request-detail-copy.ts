@@ -113,9 +113,9 @@ export function comparePanel(
   const amount = (tenths: number | null) => (tenths === null ? "—" : signedPoints(tenths));
   if (reason === "adjustment_held_rules") {
     const steps = view.instructions;
-    const now = steps.status === "ready" ? (steps.adjustment?.currentTenths ?? null) : null;
+    const now = steps.status === "ready" ? steps.sideTenths : null;
     return {
-      title: "Re-approving posts",
+      title: view.approval === null ? "Held adjustment" : "Re-approving posts",
       left: { k: "Computed", v: amount(held), s: "From box scores" },
       right: {
         k: "On ESPN now",
@@ -145,13 +145,15 @@ function queuedStatus(view: Found, reading: Reading): DetailStatusWords {
   }
   const since = view.blockedSince === null ? "" : ` at ${when(view.blockedSince, reading)}`;
   // What the manager sees meanwhile; on your own team, you're the manager.
+  // Its lineup change, or an earlier try at it, may have left already.
+  const nothingSent = view.lineup === "untouched" ? "; nothing sent" : "";
   const delayed = reading.ownTeam ? "" : ` ${managerOf(view, reading)} sees Delayed.`;
   if (view.blocked === "credentials_rejected") {
     return {
       tone: "busy",
       word: "Blocked",
       who: "You renew the ESPN cookie",
-      sentence: `Refused${since}; nothing sent.${delayed}`,
+      sentence: `Refused${since}${nothingSent}.${delayed}`,
     };
   }
   if (view.blocked === "not_connected") {
@@ -159,14 +161,14 @@ function queuedStatus(view: Found, reading: Reading): DetailStatusWords {
       tone: "busy",
       word: "Blocked",
       who: "You add the ESPN cookie",
-      sentence: `Nothing sent.${delayed}`,
+      sentence: `${view.lineup === "untouched" ? "Nothing sent." : ""}${delayed}`.trim(),
     };
   }
   return {
     tone: "busy",
     word: "Blocked",
     who: "",
-    sentence: `ESPN stopped answering${since}; nothing sent.${delayed}`,
+    sentence: `ESPN stopped answering${since}${nothingSent}.${delayed}`,
   };
 }
 

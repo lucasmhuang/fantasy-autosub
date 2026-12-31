@@ -3,6 +3,7 @@ import { reviewReasons } from "./lifecycle";
 import {
   commissionerReasonFact,
   espnAnswerOf,
+  lineupKnownOf,
   managerReasonSentence,
   REASON_PILLS,
   type ReasonFacts,
@@ -55,6 +56,79 @@ describe("commissionerReasonFact", () => {
     expect(
       commissionerReasonFact("next_week_full", { ...facts, offIr: ["Kuminga", "Yaxel"] })
     ).toContain("Kuminga and Yaxel are on IR");
+  });
+
+  describe("a request InjurySub couldn't finish", () => {
+    const said = (reason: "ambiguous" | "adjustment_failed", known: Partial<ReasonFacts>) => {
+      const words = { commissioner: "Sam", starter: "Lillard", week: 4, ...known };
+      return [
+        commissionerReasonFact(reason, { ...facts, ...known }),
+        managerReasonSentence(reason, words),
+      ].join(" ");
+    };
+
+    it.each([
+      "ambiguous",
+      "adjustment_failed",
+    ] as const)("says an adjustment may be on ESPN, never that it isn't or was refused (%s)", (reason) => {
+      const known = { lineup: "done", adjustmentMayBeOnEspn: true, sent: "−40.4" } as const;
+
+      expect(said(reason, known)).toContain("may already be on ESPN");
+      expect(said(reason, known)).not.toMatch(/refused|no adjustment|isn't posted/);
+    });
+
+    it("says none was posted once the lineup is done and nothing else was sent", () => {
+      const known = { lineup: "done", adjustmentMayBeOnEspn: false } as const;
+
+      expect(said("ambiguous", known)).toContain("no adjustment was posted");
+      expect(said("ambiguous", known)).not.toMatch(/may|didn't match/);
+    });
+
+    it("says nothing was sent when it failed before ESPN's lineup was touched", () => {
+      expect(said("ambiguous", { lineup: "untouched" })).toContain("nothing was sent");
+      expect(said("ambiguous", { lineup: "untouched" })).not.toContain("didn't match");
+    });
+
+    it("says the lineup change may be there once one left", () => {
+      expect(said("ambiguous", { lineup: "unclear" })).toContain("lineup change may be on ESPN");
+      expect(said("ambiguous", { lineup: "unclear" })).not.toContain("nothing was sent");
+    });
+
+    it("says only that a test run stopped, whose page has the rest", () => {
+      const known = { proving: true, adjustmentMayBeOnEspn: true, sent: "+0.1" };
+
+      for (const reason of ["ambiguous", "adjustment_failed"] as const) {
+        expect(commissionerReasonFact(reason, { ...facts, ...known })).toBe(
+          "The test run stopped partway."
+        );
+      }
+    });
+  });
+
+  it("says nothing was sent for a changed lineup only when nothing was", () => {
+    const words = { commissioner: "Sam", starter: "Lillard", week: 4 };
+    const said = (lineup: "untouched" | "unclear") => [
+      commissionerReasonFact("stale", { ...facts, lineup }),
+      managerReasonSentence("stale", { ...words, lineup }),
+    ];
+
+    for (const each of said("untouched")) expect(each).toContain("nothing was sent");
+    for (const each of said("unclear")) expect(each).not.toContain("nothing was sent");
+  });
+
+  describe("lineupKnownOf", () => {
+    const lineup = { kind: "lineup", status: "failed" } as const;
+
+    it.each([
+      ["verified", [lineup], "done"],
+      ["pending", [], "untouched"],
+      ["pending", [{ ...lineup, status: "recorded_only" }], "untouched"],
+      // Sent, never answered, read back untouched and put back in line: it can still land.
+      ["pending", [lineup], "unclear"],
+      ["ambiguous", [lineup], "unclear"],
+    ] as const)("knows a %s lineup after writes %j as %s", (state, writes, known) => {
+      expect(lineupKnownOf(state, writes)).toBe(known);
+    });
   });
 
   it("says a full next week is approvable only once a spot opens", () => {

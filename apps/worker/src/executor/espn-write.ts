@@ -110,19 +110,6 @@ export async function recordAnswer(
   });
 }
 
-// ESPN's answers that leave nothing on ESPN once a readback shows the write untouched, so the
-// request runs again instead of going to the commissioner (O6): ESPN unavailable or the cookie
-// refused (it declined the write), or no answer at all. A 200 or a refusal of the body is final.
-const RETRYABLE_ANSWERS: readonly string[] = [
-  "espn_unavailable",
-  "credentials_rejected",
-  "outcome_unknown",
-];
-
-export function mayRunAgain(failureCode: string | null): boolean {
-  return failureCode !== null && RETRYABLE_ANSWERS.includes(failureCode);
-}
-
 // How many times the worker tries one request's write, or a pass on it, before the commissioner
 // takes over (owner, 2026-11-14): ESPN declining every send would otherwise be retried each sweep
 // with nobody told, every later request waiting behind it.

@@ -12,6 +12,12 @@ AlertAdjustmentFailedPreview.PreviewProps = {
   ...ALERT_SAMPLE,
   ...{
     amount: { tenths: -310, kind: "computed" },
-    situation: { kind: "review", reason: "adjustment_failed", sentTenths: -310 },
+    situation: {
+      kind: "review",
+      reason: "adjustment_failed",
+      sentTenths: -310,
+      adjustmentMayBeOnEspn: false,
+      proving: false,
+    },
   },
 } satisfies CommissionerAlertInput;

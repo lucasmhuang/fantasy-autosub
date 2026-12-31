@@ -8,7 +8,8 @@ import {
   subRequests,
   writeLeagueSettings,
 } from "@injurysub/db";
-import { createEspnReadClient } from "@injurysub/espn";
+import { adjustmentReasonEntry } from "@injurysub/domain";
+import { createEspnReadClient, type MatchupSide } from "@injurysub/espn";
 import { NextRequest } from "next/server";
 import { describe, expect } from "vitest";
 import { loadRequestDetail } from "../../../../../lib/server/commish";
@@ -273,6 +274,59 @@ describe("the commissioner's actions on a request", () => {
         effectiveDay: 8,
         finalAdjustmentTenths: -205,
       });
+    }
+  );
+
+  webDbTest(
+    "approves nothing ESPN's note already has, and settles it at that amount",
+    async ({ database }) => {
+      const { db } = database.connection;
+      const requestMoment = new Date("2026-10-28T02:10:00Z");
+      const players = { injuredName: "Damian Lillard", replacementName: "Jeremiah Fears" };
+      const adjustmentReason = adjustmentReasonEntry({ requestMoment, ...players }, -404);
+      const noted = (side: MatchupSide): MatchupSide =>
+        side.teamId === 1 ? { ...side, adjustment: -40.4, adjustmentReason } : side;
+      setWebEspn(
+        createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }),
+        (read) => {
+          const { matchup } = read;
+          if (matchup === null) return read;
+          const away = matchup.away === null ? null : noted(matchup.away);
+          return { ...read, matchup: { ...matchup, home: noted(matchup.home), away } };
+        }
+      );
+      const { token } = await signedIn(db, "commissioner", 1);
+      const requestedBy = await insertInventedUser(db, { isActive: false });
+      const settledAt = async (override: number | null) => {
+        const requestId = await insertInventedRequest(db, {
+          requestedBy,
+          requestMoment,
+          reviewReason: "ambiguous",
+          lineupState: "verified",
+          effectiveDay: 8,
+          overrideAdjustmentTenths: override,
+        });
+        await act(complete, requestId, token, { version: "0" });
+        return (await requestRow(db, requestId))?.finalAdjustmentTenths;
+      };
+
+      const waiting = await insertInventedRequest(db, {
+        ...{ requestedBy, requestMoment, status: "awaiting_approval", reviewReason: null },
+      });
+      await writeLeagueSettings(db, {
+        executionMode: "approval_required",
+        writeAllowlist: [1],
+        updatedBy: requestedBy,
+        now: new Date(),
+        shownUpdatedAt: null,
+      });
+      const approved = await act(approve, waiting, token, { version: "0", shownTenths: "0" });
+      expect(statusParam(approved)).toBe("not_allowed");
+      await db.update(subRequests).set({ status: "rejected" });
+
+      expect(await settledAt(null)).toBe(-404);
+      // What the commissioner sets is what they put on ESPN instead.
+      expect(await settledAt(-250)).toBe(-250);
     }
   );
 

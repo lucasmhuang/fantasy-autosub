@@ -1,6 +1,6 @@
 import type { SubRequestRecord } from "@injurysub/db";
 import { espnDayLabel, formatRecentMoment, slotLabel } from "@injurysub/domain";
-import type { ManualSteps } from "../../lib/server/commish";
+import type { ManualSteps, Reversal } from "../../lib/server/commish";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
 import { surname, swapName } from "../board/option-copy";
 
@@ -69,6 +69,11 @@ const DONE_STEP = (request: Request): HandStepWords => ({
     : { text: `Give the first day ESPN showed ${surname(request.replacementName)} active.` }),
 });
 
+const CHECK_FIRST: HandNote = {
+  tone: "warn",
+  text: "This adjustment may be on ESPN already. Check its note and total first.",
+};
+
 // What the commissioner does by hand on ESPN (FS-DETAIL-7, -8, -24, FM-DETAIL-1 to -5), from
 // ESPN as the page read it.
 export function byHandWords(
@@ -87,7 +92,7 @@ export function byHandWords(
       return {
         kind: "steps",
         readAt,
-        notes: [{ tone: "stop", text }],
+        notes: [{ tone: "stop", text }, ...(steps.mayBeOnEspn ? [CHECK_FIRST] : [])],
         steps: [DONE_STEP(request)],
       };
     }
@@ -99,6 +104,7 @@ export function byHandWords(
           tone: "stop",
           text: "ESPN is past this week, so only the adjustment can go on.",
         },
+        ...(steps.mayBeOnEspn ? [CHECK_FIRST] : []),
       ],
       steps: [
         {
@@ -128,7 +134,17 @@ function readyNotes(steps: Ready, request: Request): HandNote[] {
       text: `${starter} is no longer starting on ESPN (he's at ${slotLabel(steps.lineupNoLongerFits.starterSlot)}).`,
     });
   }
-  if (steps.adjustment === null && steps.heldForEarlier !== null) {
+  if (steps.onEspnTenths !== null) {
+    const there = `ESPN's note already has this request's ${signed(steps.onEspnTenths)}`;
+    notes.push(
+      steps.adjustment === null
+        ? {
+            tone: "stop",
+            text: `${there}, and the adjustment there is ${enteredPoints(steps.sideTenths)}. Don't add it again.`,
+          }
+        : { tone: "warn", text: `${there}; your override changes it.` }
+    );
+  } else if (steps.adjustment === null && steps.heldForEarlier !== null) {
     const { requestId, settled } = steps.heldForEarlier;
     notes.push({
       tone: "stop",
@@ -142,12 +158,14 @@ function readyNotes(steps: Ready, request: Request): HandNote[] {
       tone: "stop",
       text: "No adjustment is owed.",
     });
-  } else if (steps.adjustment.reason === null) {
+  }
+  if (steps.adjustment?.reason === null) {
     notes.push({
       tone: "warn",
       text: "This entry would take ESPN's note past 1,000 characters. Shorten the older entries first.",
     });
   }
+  if (steps.mayBeOnEspn && steps.adjustment !== null) notes.push(CHECK_FIRST);
   return notes;
 }
 
@@ -162,10 +180,7 @@ function readySteps(
   if (lineup !== null) result.push(lineup);
   const { adjustment } = steps;
   if (adjustment !== null) {
-    const already =
-      adjustment.currentTenths === 0
-        ? ""
-        : `: ${enteredPoints(adjustment.currentTenths)} already there, plus this request's ${signed(adjustment.deltaTenths)}`;
+    const already = alreadyThere(adjustment, steps.onEspnTenths);
     result.push({
       title: "Adjustment on ESPN's Scoreboard",
       text: `Open Matchup ${adjustment.matchupPeriodId}, then Adjust Scoring on ${possessive(adjustment.teamName)} pairing. Enter ${enteredPoints(adjustment.enterTenths)}${already}.`,
@@ -175,6 +190,20 @@ function readySteps(
   }
   result.push(DONE_STEP(request));
   return result;
+}
+
+// How the value to enter comes from what ESPN has: this request's amount added, or changed.
+function alreadyThere(
+  { currentTenths, deltaTenths }: NonNullable<Ready["adjustment"]>,
+  onEspnTenths: number | null
+): string {
+  const current = enteredPoints(currentTenths);
+  if (onEspnTenths !== null) {
+    return `: ${current} there now, with this request's ${signed(onEspnTenths)} changed to ${signed(deltaTenths)}`;
+  }
+  return currentTenths === 0
+    ? ""
+    : `: ${current} already there, plus this request's ${signed(deltaTenths)}`;
 }
 
 function lineupStep(
@@ -202,6 +231,7 @@ function lineupStep(
 function noteStep(reason: string | null): HandStepWords {
   const title = "Note (the whole league sees it on ESPN)";
   if (reason === null) return { title };
+  if (reason === "") return { title, text: "Clear it: this swap's entry was the only one." };
   return {
     title,
     text: `Newest entry last. ${reason.length.toLocaleString("en-US")} of 1,000 characters.`,
@@ -217,11 +247,12 @@ export function reverseWords({
 }: {
   request: Request;
   team: string;
-  reversal: { currentTenths: number; enterTenths: number; appliedTenths: number };
+  reversal: Reversal;
 }): { text: string; value: string } {
   const value = enteredPoints(reversal.enterTenths);
+  const gone = "ESPN's note doesn't name this swap, so check its adjustment is still there. ";
   return {
-    text: `On ESPN's Scoreboard, open Matchup ${request.matchupPeriodId}, then Adjust Scoring on ${possessive(team)} pairing. Set their adjustment to ${value} (now ${enteredPoints(reversal.currentTenths)}). The lineup stays unless you change it on ESPN.`,
+    text: `${reversal.inNote ? "" : gone}On ESPN's Scoreboard, open Matchup ${request.matchupPeriodId}, then Adjust Scoring on ${possessive(team)} pairing. Set their adjustment to ${value} (now ${enteredPoints(reversal.currentTenths)}) and take this swap out of the note. The lineup stays unless you change it on ESPN.`,
     value,
   };
 }

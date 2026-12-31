@@ -21,6 +21,7 @@ import {
   decideAdjustment,
   executorTransition,
   findRequestEntry,
+  mayRunAgain,
   type ReviewReason,
   type SwapAdjustment,
   swapAdjustment,
@@ -38,7 +39,6 @@ import {
 import { z } from "zod";
 import { systemEvent } from "./claim";
 import {
-  mayRunAgain,
   pollReadback,
   recordAnswer,
   recordNotSent,

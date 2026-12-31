@@ -17,12 +17,15 @@ import {
 import {
   type AdjustmentLine,
   adjustmentLinesOf,
+  adjustmentMayBeOnEspn,
   computedLinesOf,
   type EspnAccessState,
   espnBlockFor,
   isRequestEventType,
   isWorkerDown,
+  type LineupKnown,
   type LineupMove,
+  lineupKnownOf,
   type RequestActorType,
   type RequestEventType,
   type ReviewReason,
@@ -86,6 +89,9 @@ export type RequestView =
       };
       breakdown: BreakdownLine[];
       commissionerReason: string | null;
+      // What InjurySub knows of ESPN, for a request it couldn't finish.
+      lineup: LineupKnown;
+      adjustmentMayBeOnEspn: boolean;
       canWithdraw: boolean;
       // In line while ESPN can't be read (O4).
       delayed: boolean;
@@ -232,7 +238,7 @@ async function loadVisibleRequestView(
 }
 
 function viewOf(
-  { request, snapshots, events }: RequestDetail,
+  { request, snapshots, events, writes }: RequestDetail,
   { access, workerDown }: { access: EspnAccessState | null; workerDown: boolean }
 ): RequestView {
   const rejection = events.findLast((event) => event.eventType === "rejected");
@@ -264,6 +270,8 @@ function viewOf(
     },
     breakdown: breakdownOf(request, snapshots),
     commissionerReason: reason.success ? reason.data.reason : null,
+    lineup: lineupKnownOf(request.lineupState, writes),
+    adjustmentMayBeOnEspn: adjustmentMayBeOnEspn({ events, writes }),
     canWithdraw: transition(
       request,
       { type: "withdraw" },

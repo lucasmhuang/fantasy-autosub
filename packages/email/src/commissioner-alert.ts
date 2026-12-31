@@ -2,6 +2,7 @@ import {
   commissionerReasonFact,
   firstName,
   formatMoment,
+  type LineupKnown,
   PACIFIC,
   REASON_PILLS,
   type ReviewReason,
@@ -23,7 +24,9 @@ type ReasonWithFacts =
   | "expired"
   | "week_ended"
   | "next_week_full"
-  | "lineup_failed";
+  | "lineup_failed"
+  | "ambiguous"
+  | "stale";
 
 // Why the request needs the commissioner, with the facts the reason's sentence and panel name.
 export type AlertSituation =
@@ -42,8 +45,23 @@ export type AlertSituation =
     }
   | { kind: "review"; reason: "adjustment_changed"; nowTenths: number; thenTenths: number | null }
   // The amount sent to ESPN; null when none was.
-  | { kind: "review"; reason: "adjustment_failed"; sentTenths: number | null }
+  | {
+      kind: "review";
+      reason: "adjustment_failed";
+      sentTenths: number | null;
+      adjustmentMayBeOnEspn: boolean;
+      proving: boolean;
+    }
   | { kind: "review"; reason: "expired"; hours: number }
+  | {
+      kind: "review";
+      reason: "ambiguous";
+      lineup: LineupKnown;
+      adjustmentMayBeOnEspn: boolean;
+      // The test run on team 1.
+      proving: boolean;
+    }
+  | { kind: "review"; reason: "stale"; lineup: LineupKnown }
   // ESPN's answer to the refused lineup change ("HTTP 409 TRAN_…"), when kept.
   | { kind: "review"; reason: "lineup_failed"; espnAnswer: string | null }
   | { kind: "review"; reason: "week_ended"; week: number }
@@ -96,6 +114,10 @@ function reasonLine(
               ? situation.moves.map((move) => ({ name: surname(move.name), slot: move.toSlot }))
               : [],
           sent: sent === null ? null : emailAmount(sent),
+          lineup: "lineup" in situation ? situation.lineup : undefined,
+          proving: "proving" in situation && situation.proving,
+          adjustmentMayBeOnEspn:
+            "adjustmentMayBeOnEspn" in situation && situation.adjustmentMayBeOnEspn,
           mismatch: situation.reason === "adjustment_held_rules" ? situation.rules : null,
           hours: situation.reason === "expired" ? situation.hours : 12,
           offIr: situation.reason === "next_week_full" ? situation.offIr.map(surname) : [],

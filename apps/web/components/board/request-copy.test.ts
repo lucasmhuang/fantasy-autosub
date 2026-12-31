@@ -47,6 +47,8 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
   },
   breakdown: [],
   commissionerReason: null,
+  lineup: "untouched",
+  adjustmentMayBeOnEspn: false,
   canWithdraw: true,
   delayed: false,
   notStarted: false,
@@ -131,6 +133,10 @@ describe("requestStatusPanel", () => {
       who: "",
       sentence: "Fears's points count from 6:41 PM PT either way. Sam was emailed 6:41 PM PT.",
     });
+    const unclear = { status: "needs_review", reviewReason: "ambiguous" } as const;
+    const sent = { lineup: "done", adjustmentMayBeOnEspn: true } as const;
+    expect(panel(view(unclear)).sentence).toContain("nothing was sent");
+    expect(panel(view(unclear, sent)).sentence).toContain("the adjustment may be too");
     const review = panel(view({ status: "needs_review", reviewReason: "automation_off" }));
     expect(review.sentence).toContain("Sam settles requests by hand");
     expect(review.sentence).toContain("Fears's points count from 6:41 PM PT");

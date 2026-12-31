@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   appendEvent,
   emailOutbox,
+  espnWrites,
   insertSnapshot,
   recordEspnAccess,
   recordWorkerHeartbeat,
@@ -722,6 +723,29 @@ describe("loadRequestView: an earlier credit given back", () => {
     expect(await loadRequestView({ teamId: 1, requestId: plain })).toMatchObject({
       creditGivenBackFor: null,
     });
+  });
+});
+
+describe("loadRequestView: what InjurySub knows of ESPN", () => {
+  webDbTest("gives the lineup and whether an adjustment may be there", async ({ database }) => {
+    const { db } = database.connection;
+    const requestId = await insertInventedRequest(db, { lineupState: "verified" });
+    const known = async () => {
+      const view = await loadRequestView({ teamId: 1, requestId });
+      return view.status === "found" ? [view.lineup, view.adjustmentMayBeOnEspn] : view.status;
+    };
+
+    expect(await known()).toEqual(["done", false]);
+    await db.insert(espnWrites).values({
+      writeId: randomUUID(),
+      requestId,
+      kind: "adjustment",
+      teamId: 1,
+      body: {},
+      fencingToken: 1,
+      status: "answered",
+    });
+    expect(await known()).toEqual(["done", true]);
   });
 });
 

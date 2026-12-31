@@ -9,20 +9,14 @@ import {
 } from "@injurysub/db";
 import {
   type LineupReadback,
+  mayRunAgain,
   type ReviewReason,
   readBackLineupEdit,
   writeGateFor,
 } from "@injurysub/domain";
 import type { EspnErrorCode, TeamDay } from "@injurysub/espn";
 import { systemEvent } from "./claim";
-import {
-  mayRunAgain,
-  pollReadback,
-  recordAnswer,
-  recordNotSent,
-  sendsLeft,
-  sendWrite,
-} from "./espn-write";
+import { pollReadback, recordAnswer, recordNotSent, sendsLeft, sendWrite } from "./espn-write";
 import { type PreflightOutcome, readEspn, type WriteStepContext } from "./preflight";
 import { moveToReview, putBackInLine, type RequeueOutcome, type ReviewOutcome } from "./review";
 

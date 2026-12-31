@@ -44,6 +44,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     } as SubRequestRecord,
     blocked: null,
     blockedSince: null,
+    lineup: "untouched",
     facts: null,
     actions: ["approve", "reject", "override", "complete"],
     approval: { action: "approve", computedTenths: -310, overrideTenths: null },
@@ -58,6 +59,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
       effectiveDay: null,
       days: null,
       adjustmentOnlyTenths: null,
+      onEspnTenths: null,
     },
     filing: null,
     names: { team: "Stretch Fours", manager: "Marcus Invented" },
@@ -348,6 +350,8 @@ const FACTS = {
   mismatches: [{ kind: "setting" as const, setting: "Steals points", expected: "3", espn: "2" }],
   offIr: [],
   espnAnswer: null,
+  lineup: "done" as const,
+  adjustmentMayBeOnEspn: false,
 };
 
 describe("held, changed, stale and check-ESPN requests", () => {
@@ -358,7 +362,10 @@ describe("held, changed, stale and check-ESPN requests", () => {
   });
 
   it("says a changed lineup sent nothing, and a check ESPN posted no adjustment", () => {
-    const stale = detailStatus(review("stale"), reading).sentence;
+    const stale = detailStatus(
+      review("stale", { facts: { ...FACTS, lineup: "untouched" } }),
+      reading
+    ).sentence;
     expect(stale).toContain("nothing was sent");
     expect(stale).not.toMatch(/re-checks/);
     expect(detailStatus(review("ambiguous"), reading).sentence).toContain(
@@ -378,6 +385,9 @@ describe("held, changed, stale and check-ESPN requests", () => {
         lineupDoneAt: t,
         confirmedMoves: null,
         heldForEarlier: null,
+        sideTenths: 0,
+        onEspnTenths: null,
+        mayBeOnEspn: false,
         adjustment: {
           matchupPeriodId: 4,
           teamName: "Stretch Fours",
@@ -407,6 +417,21 @@ describe("held, changed, stale and check-ESPN requests", () => {
       right: { k: "Now", v: "−87.8", s: "" },
     });
     expect(comparePanel(review("suspension"), reading)).toBeNull();
+  });
+
+  it("doesn't say what re-approving posts when no re-approval is offered", () => {
+    const held = review("adjustment_held_rules", { facts: FACTS, approval: null });
+
+    expect(comparePanel(held, reading)?.title).toBe("Held adjustment");
+  });
+
+  it("says nothing was sent while ESPN is down only when nothing was", () => {
+    const blocked = (lineup: Found["lineup"]) =>
+      detailStatus(view({ status: "queued" }, { blocked: "unreachable", lineup }), reading);
+
+    expect(blocked("untouched").sentence).toContain("nothing sent");
+    expect(blocked("unclear").sentence).not.toContain("nothing sent");
+    expect(blocked("done").sentence).not.toContain("nothing sent");
   });
 
   it("offers a held or changed amount's re-approval, then an override or settling by hand", () => {

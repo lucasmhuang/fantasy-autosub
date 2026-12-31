@@ -442,6 +442,10 @@ describe("a proving run that can't be confirmed on ESPN", () => {
       proving: "restore",
       detail: "not_applied",
     });
+    // Its test adjustment came and went, so the alert says nothing of one.
+    const [email] = await outbox(setup);
+    expect(email?.body).toContain("The test run stopped partway.");
+    expect(email?.body).not.toContain("may already be on ESPN");
   });
 
   dbTest(

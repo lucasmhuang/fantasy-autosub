@@ -16,7 +16,13 @@ import {
 import type { DatabaseExecutor } from "./client";
 import { DatabaseError } from "./errors";
 import { enqueueEmail, type NewOutboxEmail } from "./outbox";
-import { misuseAlerts, subRequestEvents, subRequestSnapshots, subRequests } from "./schema";
+import {
+  espnWrites,
+  misuseAlerts,
+  subRequestEvents,
+  subRequestSnapshots,
+  subRequests,
+} from "./schema";
 
 export type SubRequestRecord = typeof subRequests.$inferSelect;
 export type NewSubRequest = typeof subRequests.$inferInsert;
@@ -39,6 +45,8 @@ export type RequestDetail = {
   request: SubRequestRecord;
   snapshots: SubRequestSnapshotRecord[];
   events: SubRequestEventRecord[];
+  // Its ESPN writes and what became of each.
+  writes: Pick<typeof espnWrites.$inferSelect, "kind" | "status" | "failureCode">[];
 };
 
 export type RequestPatch = Partial<
@@ -384,7 +392,12 @@ export async function getRequestDetail(
     .from(subRequestEvents)
     .where(eq(subRequestEvents.requestId, requestId))
     .orderBy(asc(subRequestEvents.createdAt));
-  return { request, snapshots, events };
+  const { kind, status, failureCode } = espnWrites;
+  const writes = await db
+    .select({ kind, status, failureCode })
+    .from(espnWrites)
+    .where(eq(espnWrites.requestId, requestId));
+  return { request, snapshots, events, writes };
 }
 
 // Applies a change only if the request is still in `fromStatus` at `version`, raising the

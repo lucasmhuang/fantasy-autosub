@@ -8,6 +8,7 @@ import {
 import {
   amountInReasonEntry,
   findRequestEntry,
+  mayRunAgain,
   readBackLineupEdit,
   sentEditOf,
   toTenths,
@@ -22,7 +23,7 @@ import {
   runAdjustmentStep,
   sideOf,
 } from "./adjustment-step";
-import { mayRunAgain, sendsLeft } from "./espn-write";
+import { sendsLeft } from "./espn-write";
 import { type LineupStepOutcome, readDays, settleLineup } from "./lineup-step";
 import { readEspn, type WriteStepContext } from "./preflight";
 import { stopInterrupted } from "./proving";

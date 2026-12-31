@@ -1,5 +1,6 @@
+import type { EspnWriteKind, EspnWriteStatus } from "../execution/espn-writes";
 import { slotLabel } from "../names/display-names";
-import type { ReviewReason } from "./lifecycle";
+import type { LineupState, ReviewReason } from "./lifecycle";
 
 // One source for why a request is with the commissioner (copy table 1, S2): the queue's pill, the
 // commissioner's one fact (queue row, request detail, alert email) and the manager's sentence.
@@ -37,11 +38,30 @@ export type ReasonFacts = {
   held?: string | null;
   // The first rule that differed, in `ruleMismatchWords`' words, and how many more.
   mismatch?: { first: string; more: number } | null;
+  // What InjurySub knows of ESPN when it couldn't finish: the lineup, and whether ESPN may hold an
+  // adjustment it sent.
+  lineup?: LineupKnown;
+  adjustmentMayBeOnEspn?: boolean;
+  // The test run on team 1, whose own page says what it left on ESPN.
+  proving?: boolean;
   hours?: number;
   filed?: string | null;
   // The players the swap would take off IR in a full next week, by surname; the starter when unknown.
   offIr?: readonly string[];
 };
+
+export type LineupKnown = "done" | "unclear" | "untouched";
+
+// Untouched only while no lineup change left for ESPN: one it declined or never answered can still
+// land after a readback showed nothing.
+export function lineupKnownOf(
+  state: LineupState,
+  writes: readonly { kind: EspnWriteKind; status: EspnWriteStatus }[]
+): LineupKnown {
+  if (state === "verified") return "done";
+  const sent = writes.some(({ kind, status }) => kind === "lineup" && status !== "recorded_only");
+  return sent ? "unclear" : "untouched";
+}
 
 // A rule the league's ESPN settings break, one way everywhere.
 export type RuleMismatchFacts =
@@ -70,8 +90,12 @@ function heldSentence(mismatch: ReasonFacts["mismatch"]): string {
   return `Lineup done. ${mismatch.first}${more}.`;
 }
 
+const MAY_BE_ON_ESPN = "Lineup done. The adjustment may already be on ESPN.";
+
 // The commissioner's fact for a reason, or null where the pill says it all.
 export function commissionerReasonFact(reason: ReviewReason, facts: ReasonFacts): string | null {
+  const unfinished = reason === "ambiguous" || reason === "adjustment_failed";
+  if (facts.proving && unfinished) return "The test run stopped partway.";
   switch (reason) {
     case "automation_off":
     case "not_allowlisted":
@@ -82,15 +106,22 @@ export function commissionerReasonFact(reason: ReviewReason, facts: ReasonFacts)
     case "suspension":
       return `${facts.starter} is suspended, not OUT.`;
     case "stale":
-      return "Lineup changed on ESPN after the request; nothing was sent.";
+      return facts.lineup === "untouched"
+        ? "Lineup changed on ESPN after the request; nothing was sent."
+        : "Lineup changed on ESPN after the request.";
     case "ambiguous":
-      return "ESPN's lineup didn't match after the change; no adjustment was posted.";
+      if (facts.adjustmentMayBeOnEspn) return MAY_BE_ON_ESPN;
+      if (facts.lineup === "done") return "Lineup done; no adjustment was posted.";
+      if (facts.lineup === "untouched")
+        return "InjurySub failed on it five times; nothing was sent.";
+      return "The lineup change may be on ESPN; no adjustment was posted.";
     case "lineup_failed": {
       const at = facts.at ? ` at ${facts.at}` : "";
       const answer = facts.espnAnswer ? ` (${facts.espnAnswer})` : "";
       return `ESPN refused the lineup change${at}${answer}; nothing else was sent.`;
     }
     case "adjustment_failed":
+      if (facts.adjustmentMayBeOnEspn) return MAY_BE_ON_ESPN;
       return facts.sent
         ? `Lineup done; ESPN refused the ${facts.sent} adjustment.`
         : "Lineup done; no adjustment was posted.";
@@ -132,7 +163,10 @@ function onIrFromNextWeek(facts: ReasonFacts): string {
 // says it waits for them.
 export function managerReasonSentence(
   reason: ReviewReason,
-  words: { commissioner: string; starter: string; week: number }
+  words: { commissioner: string; starter: string; week: number } & Pick<
+    ReasonFacts,
+    "lineup" | "adjustmentMayBeOnEspn"
+  >
 ): string {
   const { commissioner: c, starter, week } = words;
   switch (reason) {
@@ -145,13 +179,22 @@ export function managerReasonSentence(
     case "suspension":
       return `${starter} is suspended, not OUT, so ${c} decides.`;
     case "stale":
-      return "Your ESPN lineup changed after you asked, so nothing was sent.";
+      return words.lineup === "untouched"
+        ? "Your ESPN lineup changed after you asked, so nothing was sent."
+        : "Your ESPN lineup changed after you asked.";
     case "ambiguous":
-      return "ESPN's lineup didn't match after the change; no adjustment was posted.";
+      if (words.adjustmentMayBeOnEspn)
+        return "Your lineup is done on ESPN; the adjustment may be too.";
+      if (words.lineup === "done")
+        return "Your lineup is done on ESPN; the adjustment isn't posted.";
+      if (words.lineup === "untouched") return "InjurySub couldn't run it, so nothing was sent.";
+      return "The lineup change may be on ESPN; the adjustment isn't posted.";
     case "lineup_failed":
       return "ESPN refused the lineup change, so nothing changed.";
     case "adjustment_failed":
-      return "Your lineup is done on ESPN; the adjustment isn't posted.";
+      return words.adjustmentMayBeOnEspn
+        ? "Your lineup is done on ESPN; the adjustment may be too."
+        : "Your lineup is done on ESPN; the adjustment isn't posted.";
     case "adjustment_held_rules":
       return "Your lineup is done on ESPN. The league's ESPN settings differ from InjurySub's, so the adjustment is held.";
     case "adjustment_changed":

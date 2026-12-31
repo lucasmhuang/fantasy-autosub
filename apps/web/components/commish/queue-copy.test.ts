@@ -15,6 +15,8 @@ const NO_FACTS: ReviewFacts = {
   mismatches: [],
   offIr: [],
   espnAnswer: null,
+  lineup: "done" as const,
+  adjustmentMayBeOnEspn: false,
 };
 
 function request(overrides: Partial<QueueRequest> = {}): QueueRequest {
@@ -133,6 +135,10 @@ describe("requestRowWords", () => {
     expect(reasonOf("suspension")?.sentence).toContain("Sabonis");
     expect(reasonOf("stale")?.reason).toBe("Lineup changed");
     expect(reasonOf("ambiguous")?.reason).toBe("Check ESPN");
+    expect(reasonOf("ambiguous")?.sentence).toContain("no adjustment was posted");
+    expect(reasonOf("ambiguous", { adjustmentMayBeOnEspn: true })?.sentence).toContain(
+      "may already be on ESPN"
+    );
     expect(reasonOf("lineup_failed", { reviewedAt: t })?.sentence).toContain("8:10 PM PT");
     expect(
       reasonOf("lineup_failed", {

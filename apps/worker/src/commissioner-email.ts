@@ -10,7 +10,12 @@ import {
   type RequestDetail,
   type SubRequestRecord,
 } from "@injurysub/db";
-import { espnAnswerOf, ruleMismatchWords } from "@injurysub/domain";
+import {
+  adjustmentMayBeOnEspn,
+  espnAnswerOf,
+  lineupKnownOf,
+  ruleMismatchWords,
+} from "@injurysub/domain";
 import {
   type AlertAmount,
   type AlertSituation,
@@ -173,6 +178,18 @@ function refusedLineupAnswerOf(detail: RequestDetail | null): string | null {
   return espnAnswerOf(sent?.payload);
 }
 
+function lineupOf(request: SubRequestRecord, detail: RequestDetail | null) {
+  return lineupKnownOf(request.lineupState, detail?.writes ?? []);
+}
+
+// What an unfinished run may have left on ESPN.
+function left(request: SubRequestRecord, detail: RequestDetail | null) {
+  return {
+    proving: request.kind === "proving",
+    adjustmentMayBeOnEspn: detail !== null && adjustmentMayBeOnEspn(detail),
+  };
+}
+
 function situationOf(request: SubRequestRecord, detail: RequestDetail | null): AlertSituation {
   const reason = request.reviewReason;
   if (request.status === "awaiting_approval" || reason === null) {
@@ -192,8 +209,22 @@ function situationOf(request: SubRequestRecord, detail: RequestDetail | null): A
         thenTenths: recorded.approvedComputedTenths ?? request.approvedComputedTenths,
       };
     }
+    case "stale":
+      return { kind: "review", reason, lineup: lineupOf(request, detail) };
+    case "ambiguous":
+      return {
+        kind: "review",
+        reason,
+        lineup: lineupOf(request, detail),
+        ...left(request, detail),
+      };
     case "adjustment_failed":
-      return { kind: "review", reason, sentTenths: sentAdjustmentOf(detail) };
+      return {
+        kind: "review",
+        reason,
+        sentTenths: sentAdjustmentOf(detail),
+        ...left(request, detail),
+      };
     case "expired":
       return { kind: "review", reason, hours: loadServerEnv().REQUEST_EXPIRY_HOURS };
     case "week_ended":

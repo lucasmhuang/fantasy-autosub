@@ -335,7 +335,8 @@ function CompleteForm({ detail, failed }: { detail: Found; failed: boolean }) {
   );
 }
 
-// FS-DETAIL-12: the amount settling records: an override whatever the form says, else the computed
+// FS-DETAIL-12: the amount settling records: an override or what ESPN already holds for the
+// request, whatever the form says, else the computed
 // one for the day it counts from, or for a lineup never changed; a dash while ESPN's week can't
 // give one.
 function RecordedAmounts({
@@ -347,12 +348,14 @@ function RecordedAmounts({
   from: string;
   verified: boolean;
 }) {
-  const { overrideTenths, computedTenths, effectiveDay, adjustmentOnlyTenths } = adjustment;
+  const { overrideTenths, computedTenths, effectiveDay, adjustmentOnlyTenths, onEspnTenths } =
+    adjustment;
+  const fixed = overrideTenths ?? onEspnTenths;
   const rows: [string, number | null][] =
-    overrideTenths !== null
-      ? [["Adjustment", overrideTenths]]
+    fixed !== null
+      ? [["Adjustment", fixed]]
       : [[`Adjustment from ${from}`, effectiveDay === null ? null : computedTenths]];
-  if (overrideTenths === null && !verified) rows.push(["Adjustment only", adjustmentOnlyTenths]);
+  if (fixed === null && !verified) rows.push(["Adjustment only", adjustmentOnlyTenths]);
   return rows.map(([k, tenths]) => (
     <div key={k} className="kv">
       <span className="k">{k}</span>
@@ -399,7 +402,7 @@ function ReverseForm({ detail }: { detail: Found }) {
   const takeBack =
     applied === 0
       ? "It posted no adjustment, so there's nothing to take back on ESPN."
-      : `On ESPN's Scoreboard, take ${signedPoints(applied)} back off ${team}'s week ${request.matchupPeriodId} adjustment.`;
+      : `On ESPN's Scoreboard, take ${signedPoints(applied)} back off ${team}'s week ${request.matchupPeriodId} adjustment, and take this swap out of the note.`;
   return (
     <ReversePanel
       detail={detail}
@@ -486,8 +489,9 @@ function formatTime(at: Date, reading: Reading): string {
 // The amount (FS-DETAIL-6): computed, any override beside it, and what's on ESPN once applied.
 function Adjustment({ detail }: { detail: Found }) {
   const { adjustment, request, breakdown } = detail;
-  const { computedTenths, overrideTenths, appliedTenths } = adjustment;
-  const shown = appliedTenths ?? overrideTenths ?? computedTenths;
+  const { computedTenths, overrideTenths, onEspnTenths } = adjustment;
+  const appliedTenths = adjustment.appliedTenths ?? onEspnTenths;
+  const shown = adjustment.appliedTenths ?? overrideTenths ?? onEspnTenths ?? computedTenths;
   const rows: [string, string][] = [];
   if (overrideTenths !== null || appliedTenths !== null) {
     rows.push(["Computed", computedTenths === null ? "—" : signedPoints(computedTenths)]);
@@ -498,7 +502,7 @@ function Adjustment({ detail }: { detail: Found }) {
     <AdjustmentPanel
       reader="commissioner"
       total={shown === 0 ? null : signedPoints(shown)}
-      state={appliedTenths === null ? "Projected" : "Final"}
+      state={adjustment.appliedTenths === null ? "Projected" : "Final"}
       notice={
         rows.length === 0 ? undefined : (
           <div>

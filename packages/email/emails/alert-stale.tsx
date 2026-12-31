@@ -10,5 +10,5 @@ export default function AlertStalePreview(input: CommissionerAlertInput) {
 
 AlertStalePreview.PreviewProps = {
   ...ALERT_SAMPLE,
-  ...{ situation: { kind: "review", reason: "stale" } },
+  ...{ situation: { kind: "review", reason: "stale", lineup: "untouched" } },
 } satisfies CommissionerAlertInput;

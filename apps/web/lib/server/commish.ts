@@ -19,6 +19,7 @@ import {
 } from "@injurysub/db";
 import {
   ADJUSTMENT_REASON_MAX_LENGTH,
+  adjustmentMayBeOnEspn,
   adjustmentReasonEntry,
   allowedActions,
   buildManualInstructions,
@@ -26,7 +27,9 @@ import {
   espnBlockFor,
   hasMatchupEnded,
   isSameEdit,
+  type LineupKnown,
   type LineupMove,
+  lineupKnownOf,
   planLineupEdit,
   type RequestActionType,
   type RequestSnapshotPhase,
@@ -37,13 +40,14 @@ import {
   toTenths,
   type UnknownEarlierSwap,
   type WriteGate,
+  withoutRequestEntry,
   writeGateFor,
 } from "@injurysub/domain";
 import type { MatchupSide, TeamWeekRead } from "@injurysub/espn";
 import { z } from "zod";
 import { type EspnUnavailable, readTeamWeek } from "./board";
 import type { CommissionerAction } from "./commish-actions";
-import { amountToApprove, heldAmountOf } from "./commish-approval";
+import { amountOnEspn, amountToApprove, heldAmountOf, requestSideNow } from "./commish-approval";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
 import { type ReviewFacts, reviewFactsOf } from "./queue";
@@ -62,7 +66,13 @@ export type ManualSteps =
   // When ESPN was read, or the read failed (FM-DETAIL-1); past its matchup, the commissioner's
   // override, which they add to what ESPN already holds (FM-DETAIL-3); null until they set one.
   | { status: "unavailable"; reason: "espn_unreachable"; readAt: Date }
-  | { status: "unavailable"; reason: "week_moved_on"; readAt: Date; deltaTenths: number | null }
+  | {
+      status: "unavailable";
+      reason: "week_moved_on";
+      readAt: Date;
+      deltaTenths: number | null;
+      mayBeOnEspn: boolean;
+    }
   | {
       status: "ready";
       readAt: Date;
@@ -78,6 +88,12 @@ export type ManualSteps =
       // The earlier swap that leaves this one's amount unknown: none is offered until that one
       // settles or the commissioner sets an override.
       heldForEarlier: UnknownEarlierSwap | null;
+      // The side's adjustment on ESPN now.
+      sideTenths: number;
+      // The amount ESPN's note already gives this request, so there's nothing to enter unless an
+      // override changes it; and whether InjurySub sent one the note doesn't name.
+      onEspnTenths: number | null;
+      mayBeOnEspn: boolean;
       // Where ESPN's Scoreboard shows it: the matchup period's number and the team's name now.
       adjustment: {
         matchupPeriodId: number;
@@ -99,6 +115,8 @@ export type RequestDetailView =
       status: "found";
       request: SubRequestRecord;
       blocked: "credentials_rejected" | "unreachable" | "not_connected" | null;
+      // What InjurySub knows of ESPN's lineup for it.
+      lineup: LineupKnown;
       // When ESPN's access began holding it up.
       blockedSince: Date | null;
       // What its review reason's sentence names (shared with the queue's row).
@@ -123,11 +141,19 @@ export type RequestDetailView =
       // What an approval would send now (FS-DETAIL-4); null with no approval on offer.
       sends: ApprovalSends | null;
       // A done request's side on ESPN now and the value that takes its amount back off
-      // (FS-DETAIL-15); null when not done, or when ESPN can't show the matchup.
-      reversal: { currentTenths: number; enterTenths: number; appliedTenths: number } | null;
+      // (FS-DETAIL-15), and whether ESPN's note names the request; null when not done, or when ESPN
+      // can't show the matchup.
+      reversal: Reversal | null;
       // The later swap whose adjustment counts this one's, to take back before it.
       reverseFirst: Pick<SubRequestRecord, "requestId" | "injuredName" | "replacementName"> | null;
     };
+
+export type Reversal = {
+  currentTenths: number;
+  enterTenths: number;
+  appliedTenths: number;
+  inNote: boolean;
+};
 
 export type ApprovalSends = {
   moves: { playerId: number; name: string; fromSlot: string; toSlot: string }[];
@@ -151,6 +177,8 @@ export type AdjustmentFigures = {
   effectiveDay: number | null;
   days: number[] | null;
   adjustmentOnlyTenths: number | null;
+  // What ESPN's note already gives this request, which settling it records.
+  onEspnTenths: number | null;
   overrideTenths: number | null;
   appliedTenths: number | null;
 };
@@ -206,6 +234,7 @@ export async function loadRequestDetail(input: { requestId: string }): Promise<R
     blocked: espnBlockFor(request.status, access?.state ?? null),
     blockedSince:
       espnBlockFor(request.status, access?.state ?? null) === null ? null : (access?.since ?? null),
+    lineup: lineupKnownOf(request.lineupState, detail.writes),
     facts: request.status === "needs_review" ? reviewFactsOf(detail) : null,
     actions: commissionerActionsFor(allowed, approval, reverseFirst !== null),
     approval,
@@ -314,6 +343,7 @@ function adjustmentNow(
   const today = scoringPeriodIds.includes(todayScoringPeriodId) ? todayScoringPeriodId : null;
   const effectiveDay = request.effectiveDay ?? firstActive ?? today;
   return {
+    onEspn: amountOnEspn(read, request),
     effectiveDay,
     days: scoringPeriodIds.filter((day) => day >= request.requestDay),
     swapped:
@@ -323,6 +353,7 @@ function adjustmentNow(
 }
 
 type AmountNow = {
+  onEspn: number | null;
   effectiveDay: number | null;
   days: number[];
   swapped: SwapAdjustment | null;
@@ -358,6 +389,7 @@ function adjustmentFiguresOf(
         : tenthsOf(now.swapped),
     effectiveDay: now?.effectiveDay ?? null,
     days: now?.days ?? null,
+    onEspnTenths: now?.onEspn ?? null,
     adjustmentOnlyTenths: now === null ? null : tenthsOf(now.unswapped),
     overrideTenths: request.overrideAdjustmentTenths,
     appliedTenths: request.finalAdjustmentTenths,
@@ -417,6 +449,8 @@ function approvalOffer(
   earlier: readonly EarlierSwapRecord[]
 ): ApprovalOffer | null {
   const overrideTenths = request.overrideAdjustmentTenths;
+  // ESPN already holds this request's adjustment, which the executor won't add to.
+  if (week !== null && amountOnEspn(week, request) !== null) return null;
   if (allowed.includes("reapprove")) {
     const held = heldAmountOf(events);
     return held === null ? null : { action: "reapprove", computedTenths: held, overrideTenths };
@@ -446,7 +480,7 @@ function isApproval(action: CommissionerAction): boolean {
 // From ESPN as read for this page, since what's left depends on ESPN now: the lineup as it stands,
 // and the side's adjustment and reason, which the value to enter must keep (Q5).
 function manualStepsFor(
-  { request, snapshots, events }: RequestDetail,
+  { request, snapshots, events, writes }: RequestDetail,
   read: TeamWeekRead | EspnUnavailable | null,
   amount: AmountNow | null,
   now: Date
@@ -456,23 +490,36 @@ function manualStepsFor(
   const readAt = new Date(read.meta.readAt);
   const { overrideAdjustmentTenths } = request;
   const side = requestSideNow(read, request);
-  const { swapped = null, effectiveDay = null } = amount ?? {};
+  const { swapped = null, effectiveDay = null, onEspn = null } = amount ?? {};
   if (side === null || swapped === null || effectiveDay === null) {
-    const deltaTenths = overrideAdjustmentTenths;
-    return { status: "unavailable", reason: "week_moved_on", readAt, deltaTenths };
+    return {
+      status: "unavailable",
+      reason: "week_moved_on",
+      readAt,
+      deltaTenths: overrideAdjustmentTenths,
+      mayBeOnEspn: adjustmentMayBeOnEspn({ events, writes }),
+    };
   }
   const delta = overrideAdjustmentTenths ?? (swapped.ok ? swapped.totalTenths : 0);
   const unknown = !swapped.ok && swapped.reason === "earlier_swap_unknown" ? swapped.earlier : null;
   const lineupDone = request.lineupState === "verified";
   const moves = lineupDone ? [] : lineupMovesNow(read, request);
+  const sideTenths = toTenths(side.adjustment);
+  const currentReason = side.adjustmentReason ?? "";
   const steps = buildManualInstructions({
     lineupMoves: moves ?? [],
     lineupDone: lineupDone || moves === null,
-    side: { currentTenths: toTenths(side.adjustment), currentReason: side.adjustmentReason ?? "" },
+    // ESPN's side as it would be without this request's own entry.
+    side: {
+      currentTenths: sideTenths - (onEspn ?? 0),
+      currentReason: withoutRequestEntry(currentReason, request),
+    },
+    onEspn: onEspn !== null,
     deltaTenths: delta,
     reasonEntry: adjustmentReasonEntry(request, delta),
     reasonMaxLength: ADJUSTMENT_REASON_MAX_LENGTH,
   });
+  const unchanged = onEspn !== null && (overrideAdjustmentTenths ?? onEspn) === onEspn;
   return {
     status: "ready",
     readAt,
@@ -483,7 +530,10 @@ function manualStepsFor(
     confirmedMoves: confirmedBeside(read, steps.lineupMoves, snapshots),
     effectiveDay,
     heldForEarlier: overrideAdjustmentTenths === null ? unknown : null,
-    adjustment: adjustmentStepOf(steps.adjustment, side, read, delta),
+    sideTenths,
+    onEspnTenths: onEspn,
+    mayBeOnEspn: onEspn === null && adjustmentMayBeOnEspn({ events, writes }),
+    adjustment: unchanged ? null : adjustmentStepOf(steps.adjustment, side, read, delta),
   };
 }
 
@@ -498,16 +548,6 @@ function slotOf(read: TeamWeekRead, playerId: number): string {
 
 function lastEventAt(events: RequestDetail["events"], type: string): Date | null {
   return events.findLast((event) => event.eventType === type)?.createdAt ?? null;
-}
-
-// The request's team's side of its matchup as ESPN has it now; null once ESPN's week has moved
-// past the request's matchup.
-function requestSideNow(read: TeamWeekRead, request: SubRequestRecord): MatchupSide | null {
-  if (read.week.matchupPeriodId !== request.matchupPeriodId) return null;
-  const side = [read.matchup?.home, read.matchup?.away].find(
-    (each) => each?.teamId === request.teamId
-  );
-  return side ?? null;
 }
 
 function adjustmentStepOf(
@@ -553,16 +593,14 @@ function confirmedBeside(
 
 const REVERSIBLE: readonly SubRequestStatus[] = ["completed", "completed_manually"];
 
-function reversalOf(
-  request: SubRequestRecord,
-  week: TeamWeekRead | null
-): { currentTenths: number; enterTenths: number; appliedTenths: number } | null {
+function reversalOf(request: SubRequestRecord, week: TeamWeekRead | null): Reversal | null {
   if (!REVERSIBLE.includes(request.status) || week === null) return null;
   const side = requestSideNow(week, request);
   if (side === null) return null;
   const currentTenths = toTenths(side.adjustment);
   const appliedTenths = requestAmountTenths(request) ?? 0;
-  return { currentTenths, enterTenths: currentTenths - appliedTenths, appliedTenths };
+  const inNote = amountOnEspn(week, request) !== null;
+  return { currentTenths, enterTenths: currentTenths - appliedTenths, appliedTenths, inNote };
 }
 const UNKNOWN_EMAIL: AlertEmailState = { state: "unknown" };
 

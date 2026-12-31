@@ -38,6 +38,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
     } as SubRequestRecord,
     blocked: null,
     blockedSince: null,
+    lineup: "untouched",
     facts: null,
     actions: ["approve", "reject", "override", "complete"],
     approval: { action: "approve", computedTenths: -310, overrideTenths: null },
@@ -52,6 +53,7 @@ function view(request: Partial<SubRequestRecord> = {}, rest: Partial<Found> = {}
       effectiveDay: 9,
       days: [8, 9, 10],
       adjustmentOnlyTenths: -120,
+      onEspnTenths: null,
     },
     filing: null,
     names: { team: "Stretch Fours", manager: "Marcus Invented" },
@@ -272,6 +274,9 @@ const READY: Ready = {
   lineupDoneAt: null,
   confirmedMoves: null,
   heldForEarlier: null,
+  sideTenths: 0,
+  onEspnTenths: null,
+  mayBeOnEspn: false,
   adjustment: {
     matchupPeriodId: 4,
     teamName: "Stretch Fours",
@@ -379,7 +384,9 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
       render(view({ status: "completed", finalAdjustmentTenths: -310 }, { actions: ["reverse"] }))
     );
 
-    expect(text).toContain("take −31.0 back off Stretch Fours's week 4 adjustment.");
+    expect(text).toContain(
+      "take −31.0 back off Stretch Fours's week 4 adjustment, and take this swap out of the note."
+    );
     expect(text).not.toContain("then mark it reversed");
   });
 
@@ -416,12 +423,14 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
           actions: ["reverse"],
           approval: null,
           sends: null,
-          reversal: { currentTenths: -310, enterTenths: 0, appliedTenths: -310 },
+          reversal: { currentTenths: -310, enterTenths: 0, appliedTenths: -310, inNote: true },
         }
       )
     );
 
-    expect(textOf(html)).toContain("Set their adjustment to 0.0 (now −31.0). The lineup stays");
+    expect(textOf(html)).toContain(
+      "Set their adjustment to 0.0 (now −31.0) and take this swap out of the note. The lineup stays"
+    );
     expect(elementsWithClass(html, "copyval")).toHaveLength(1);
   });
 
@@ -458,7 +467,7 @@ describe("CommissionerRequestView: by hand, held, changed and stale", () => {
             actions: ["reverse"],
             approval: null,
             sends: null,
-            reversal: { currentTenths: 0, enterTenths: 0, appliedTenths: 0 },
+            reversal: { currentTenths: 0, enterTenths: 0, appliedTenths: 0, inNote: true },
           }
         )
       )
@@ -509,6 +518,20 @@ describe("the detail's forms and amounts, in their words", () => {
     const text = textOf(render(view({}, { adjustment }), { form: "override" }));
 
     expect(text).toContain("Computed: —");
+  });
+
+  it("says settling records what ESPN already has for the request", () => {
+    const adjustment = { ...view().adjustment, onEspnTenths: -404 };
+    const text = textOf(render(view({}, { adjustment }), { form: "complete" }));
+
+    expect(text).toContain("Adjustment−40.4");
+    expect(text).not.toContain("Adjustment only−");
+    const overridden = { ...adjustment, overrideTenths: -250 };
+    expect(textOf(render(view({}, { adjustment: overridden }), { form: "complete" }))).toContain(
+      "Adjustment−25.0"
+    );
+    const panel = textOf(render(view({}, { adjustment })));
+    expect(panel).toContain("Computed−31.0On ESPN−40.4");
   });
 
   it("shows lines only under the amount they add up to", () => {
@@ -562,6 +585,7 @@ describe("the detail's forms and amounts, in their words", () => {
               effectiveDay: null,
               days: null,
               adjustmentOnlyTenths: null,
+              onEspnTenths: null,
             },
             actions: ["reverse"],
             approval: null,

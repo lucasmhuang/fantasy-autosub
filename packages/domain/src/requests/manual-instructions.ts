@@ -27,18 +27,24 @@ export function lineupMovesFor(
 }
 
 // What the commissioner does by hand: whatever is still left. A lineup already on ESPN needs no
-// moves; an adjustment of zero needs no entry. The value to enter is the side's new total, its
-// existing adjustment included.
+// moves; an adjustment of zero needs no entry, unless ESPN holds one to take off. The value to enter
+// is the side's new total, its existing adjustment included.
 export function buildManualInstructions(input: {
   lineupMoves: LineupMove[];
   lineupDone: boolean;
   side: { currentTenths: number; currentReason: string };
+  // The side is given without an entry ESPN already holds for this request.
+  onEspn?: boolean;
   deltaTenths: number;
   reasonEntry: string;
   reasonMaxLength: number;
 }): ManualInstructions {
   const lineupMoves = input.lineupDone ? [] : input.lineupMoves;
-  if (input.deltaTenths === 0) return { lineupMoves, adjustment: null };
+  if (input.deltaTenths === 0) {
+    const { currentTenths, currentReason } = input.side;
+    const taken = { enterTenths: currentTenths, reason: currentReason };
+    return { lineupMoves, adjustment: input.onEspn ? taken : null };
+  }
 
   const enterTenths = targetSideAdjustment(input.side.currentTenths, input.deltaTenths);
   const composed = composeReason(

@@ -29,7 +29,7 @@ import {
 } from "@injurysub/domain";
 import type { TeamWeekRead } from "@injurysub/espn";
 import { readTeamWeek } from "./board";
-import { approval, reapproval } from "./commish-approval";
+import { amountOnEspn, approval, reapproval } from "./commish-approval";
 import { getWebDatabaseConnection } from "./db";
 import { getWebLogger } from "./logger";
 import { REQUEST_ID } from "./request-view";
@@ -275,18 +275,13 @@ function reversal(request: SubRequestRecord): Change {
 
 // Q9, Q11: the adjustment recomputed for the effective day the commissioner gives, or, for an
 // adjustment-only settlement, as if the swap never took effect (A2's null day), from ESPN's day
-// lines now. An override, when set, is the amount applied, and the only one while an earlier swap
-// can't be read.
+// lines now. An override, when set, is the amount applied; else the one ESPN already holds for this
+// request, if it does. While an earlier swap can't be read, only those two settle it.
 async function manualCompletion(
   input: ActionInput,
   request: SubRequestRecord
 ): Promise<Change | CommissionerActionResult> {
-  // A lineup InjurySub read back on ESPN took effect that day, whatever the form says.
-  const verifiedDay = request.lineupState === "verified" ? request.effectiveDay : null;
-  const adjustmentOnly = verifiedDay === null && input.form.get("adjustmentOnly") === "1";
-  const effectiveDay = adjustmentOnly
-    ? null
-    : (verifiedDay ?? Number(input.form.get("effectiveDay")));
+  const { effectiveDay, adjustmentOnly } = settledDayOf(request, input.form);
   if (effectiveDay !== null && !Number.isSafeInteger(effectiveDay))
     return { status: "invalid_form" };
   const read = await readTeamWeek(request.teamId);
@@ -299,7 +294,8 @@ async function manualCompletion(
   const result = swapAdjustment({ read, request, effectiveDay, earlier });
   if (!result.ok && result.reason !== "earlier_swap_unknown") return { status: "invalid_form" };
   const computed = result.ok ? result : null;
-  const finalTenths = request.overrideAdjustmentTenths ?? computed?.totalTenths;
+  const finalTenths =
+    request.overrideAdjustmentTenths ?? amountOnEspn(read, request) ?? computed?.totalTenths;
   if (finalTenths === undefined) return { status: "override_needed" };
   return {
     patch: { effectiveDay, finalAdjustmentTenths: finalTenths, ...DONE_ON_ESPN },
@@ -313,6 +309,17 @@ async function manualCompletion(
     snapshot: completionSnapshot(read, input.now, computed),
     done: "completed_manually",
   };
+}
+
+// The day the swap took effect, or none for a lineup never changed. One InjurySub read back on ESPN
+// took effect that day, whatever the form says.
+function settledDayOf(request: SubRequestRecord, form: FormData) {
+  if (request.lineupState === "verified" && request.effectiveDay !== null) {
+    return { effectiveDay: request.effectiveDay, adjustmentOnly: false };
+  }
+  const adjustmentOnly = form.get("adjustmentOnly") === "1";
+  const effectiveDay = adjustmentOnly ? null : Number(form.get("effectiveDay"));
+  return { effectiveDay, adjustmentOnly };
 }
 
 // "I put team 1 back": the commissioner's word that ESPN is as it was before the run, recorded

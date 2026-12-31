@@ -18,11 +18,14 @@ import {
   type SubRequestRecord,
 } from "@injurysub/db";
 import {
+  adjustmentMayBeOnEspn,
   confirmedPlanOf,
   type EspnAccessState,
   espnAnswerOf,
   espnBlockFor,
   isWorkerDown,
+  type LineupKnown,
+  lineupKnownOf,
   type MisuseAlertKind,
   type ReviewReason,
   requestAmountTenths,
@@ -58,6 +61,9 @@ export type ReviewFacts = {
   offIr: string[];
   // ESPN's answer to the lineup change it refused, when kept.
   espnAnswer: string | null;
+  // What InjurySub knows of ESPN: the lineup, and whether it may hold an adjustment sent for it.
+  lineup: LineupKnown;
+  adjustmentMayBeOnEspn: boolean;
 };
 
 export type QueueRequest = {
@@ -262,6 +268,8 @@ export function reviewFactsOf(detail: RequestDetail | null): ReviewFacts | null 
       ? offIr.data.offIr.flatMap(({ name }) => (name === null ? [] : [name]))
       : [],
     espnAnswer: espnAnswerOf(events.findLast((each) => each.eventType === "lineup_sent")?.payload),
+    lineup: lineupKnownOf(request.lineupState, detail.writes),
+    adjustmentMayBeOnEspn: adjustmentMayBeOnEspn(detail),
   };
 }
 

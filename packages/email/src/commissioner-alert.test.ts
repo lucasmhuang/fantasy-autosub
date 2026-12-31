@@ -92,8 +92,33 @@ describe("the commissioner's alert", () => {
       "Markkanen to F/C, Adebayo to BN",
     ],
     ["a suspension", { kind: "review", reason: "suspension" }, "Sabonis is suspended"],
-    ["a lineup that changed", { kind: "review", reason: "stale" }, "nothing was sent"],
-    ["a lineup that didn't match", { kind: "review", reason: "ambiguous" }, "no adjustment"],
+    [
+      "a lineup that changed",
+      { kind: "review", reason: "stale", lineup: "untouched" },
+      "nothing was sent",
+    ],
+    [
+      "a lineup that didn't match",
+      {
+        kind: "review",
+        reason: "ambiguous",
+        lineup: "unclear",
+        adjustmentMayBeOnEspn: false,
+        proving: false,
+      },
+      "no adjustment",
+    ],
+    [
+      "an adjustment that may be on ESPN",
+      {
+        kind: "review",
+        reason: "ambiguous",
+        lineup: "done",
+        adjustmentMayBeOnEspn: true,
+        proving: false,
+      },
+      "may already be on ESPN",
+    ],
     [
       "a refused lineup",
       { kind: "review", reason: "lineup_failed", espnAnswer: null },
@@ -110,13 +135,36 @@ describe("the commissioner's alert", () => {
     ],
     [
       "a refused adjustment",
-      { kind: "review", reason: "adjustment_failed", sentTenths: -310 },
+      {
+        kind: "review",
+        reason: "adjustment_failed",
+        sentTenths: -310,
+        adjustmentMayBeOnEspn: false,
+        proving: false,
+      },
       "ESPN refused the −31.0 adjustment",
     ],
     [
       "an adjustment never sent",
-      { kind: "review", reason: "adjustment_failed", sentTenths: null },
+      {
+        kind: "review",
+        reason: "adjustment_failed",
+        sentTenths: null,
+        adjustmentMayBeOnEspn: false,
+        proving: false,
+      },
       "no adjustment was posted",
+    ],
+    [
+      "a failed adjustment that may be on ESPN",
+      {
+        kind: "review",
+        reason: "adjustment_failed",
+        sentTenths: -310,
+        adjustmentMayBeOnEspn: true,
+        proving: false,
+      },
+      "may already be on ESPN",
     ],
     [
       "a held adjustment",

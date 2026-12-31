@@ -59,7 +59,13 @@ export function requestStatusPanel(view: Found, reading: Reading): StatusPanelWo
       const why =
         request.reviewReason === null
           ? ""
-          : `${managerReasonSentence(request.reviewReason, { commissioner: c, starter: going, week: request.matchupPeriodId })} `;
+          : `${managerReasonSentence(request.reviewReason, {
+              commissioner: c,
+              starter: going,
+              week: request.matchupPeriodId,
+              lineup: view.lineup,
+              adjustmentMayBeOnEspn: view.adjustmentMayBeOnEspn,
+            })} `;
       return {
         tone: "wait",
         word: `Waiting for ${c}`,

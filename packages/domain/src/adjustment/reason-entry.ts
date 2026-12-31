@@ -42,6 +42,15 @@ export function findRequestEntry(reason: string, request: NamedRequest): string 
   return named ?? null;
 }
 
+// A side's reason without this request's entry, for an amount being changed.
+export function withoutRequestEntry(reason: string, request: NamedRequest): string {
+  const entry = findRequestEntry(reason, request);
+  return reason
+    .split(ENTRY_SEPARATOR)
+    .filter((each) => each !== entry)
+    .join(ENTRY_SEPARATOR);
+}
+
 const ENTRY_AMOUNT = /^Injury sub requested .*, ([+-]?\d+\.\d)$/;
 
 // The amount, in tenths, of an entry adjustmentReasonEntry wrote; null for any other text. Recovery

@@ -45,6 +45,8 @@ const view = (request: Partial<Found["request"]> = {}, fields: Partial<Found> = 
     { day: 7, name: "Damian Lillard", tenths: -465, why: "injured_credited_before_swap" },
   ],
   commissionerReason: null,
+  lineup: "untouched",
+  adjustmentMayBeOnEspn: false,
   canWithdraw: true,
   delayed: false,
   notStarted: false,
