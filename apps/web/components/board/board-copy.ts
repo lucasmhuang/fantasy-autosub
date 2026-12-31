@@ -74,7 +74,7 @@ function periodName(period: number): string {
   return period > 4 ? (period === 5 ? "OT" : `${period - 4}OT`) : `Q${period}`;
 }
 
-// A row's or card's game: today's from the scoreboard, its tip time when the scoreboard is unread
+// A row's or card's game: today's by its state, its tip time when the state is unread
 // or the game hasn't started (FM-BOARD-9), else the next game's weekday.
 export function gameText(
   player: { todaysGame: ProGame | null; nextGame: ProGame | null; gameState: GameState | null },

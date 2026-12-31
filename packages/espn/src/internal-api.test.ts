@@ -36,18 +36,18 @@ async function rejectionOf(read: Promise<unknown>): Promise<EspnError> {
   throw new Error("expected the read to fail");
 }
 
-const gameStates = { date: "2026-11-15", invented: "game states" } as unknown as GameStatesRead;
+const gameStates = { scoringPeriodId: 27, invented: "game states" } as unknown as GameStatesRead;
 
 describe("createInternalReadClient", () => {
-  it("asks the worker's game-states path with the date, and gives its result", async () => {
+  it("asks the worker's game-states path with the day, and gives its result", async () => {
     const worker = workerAnswering(async () => Response.json({ ok: true, result: gameStates }));
 
-    expect(await clientFor(worker.fetch).getGameStates("2026-11-15")).toEqual(gameStates);
+    expect(await clientFor(worker.fetch).getGameStates(27)).toEqual(gameStates);
     expect(worker.sent).toEqual([
       {
         url: "http://worker.internal.example:3001/internal/espn/game-states",
         authorization: `Bearer ${token}`,
-        body: { date: "2026-11-15" },
+        body: { scoringPeriodId: 27 },
       },
     ]);
   });
@@ -68,7 +68,7 @@ describe("createInternalReadClient", () => {
     });
     const started = performance.now();
 
-    expect((await rejectionOf(client.getGameStates("2026-11-15"))).code).toBe("worker_unreachable");
+    expect((await rejectionOf(client.getGameStates(27))).code).toBe("worker_unreachable");
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 

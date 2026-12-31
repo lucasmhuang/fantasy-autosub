@@ -175,23 +175,22 @@ export type ProGame = {
   home: boolean;
 };
 
-// An NBA game's state from ESPN's public scoreboard. live covers halftime and the breaks between
+// An NBA game's state from ESPN's NBA schedule. live covers halftime and the breaks between
 // periods; final only a completed game. other is anything else ESPN calls the game (postponed,
-// canceled, delayed): neither live nor final, so it shows as if the scoreboard weren't read.
-// period counts overtime on (5 is the first); clock is ESPN's display clock ("4:41", "8.2").
+// canceled, delayed): neither live nor final, so it shows as if the state weren't read.
+// period is a live game's, overtime counted on (5 is the first); 0 when it isn't live.
 export type GameState = {
   homeProTeamId: number;
   awayProTeamId: number;
   tip: string;
   phase: "scheduled" | "live" | "final" | "other";
   period: number;
-  clock: string;
 };
 
-// The scoreboard has no league, so its meta has no season, week or day.
+// The NBA schedule has no league in it, so its meta has no season, week or day.
 export type GameStatesRead = {
   meta: { source: "live" | "recorded"; readAt: string; capturedAt?: string };
-  date: string;
+  scoringPeriodId: number;
   games: readonly GameState[];
 };
 
@@ -251,6 +250,6 @@ export interface EspnReadClient {
   checkLeagueRules(): Promise<LeagueRulesRead>;
   getPlayerOutlook(teamId: number): Promise<PlayerOutlookRead>;
   getTeamWeek(teamId: number): Promise<TeamWeekRead>;
-  // ESPN's public NBA scoreboard for one calendar date (YYYY-MM-DD): no league and no cookie.
-  getGameStates(date: string): Promise<GameStatesRead>;
+  // One of ESPN's days' NBA games, and whether each is on or over.
+  getGameStates(scoringPeriodId: number): Promise<GameStatesRead>;
 }

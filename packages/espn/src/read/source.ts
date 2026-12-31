@@ -7,7 +7,6 @@ import {
   leagueViewUrl,
   proScheduleUrl,
   readEspnJson,
-  scoreboardUrl,
 } from "./request";
 import { createSeasonCheck } from "./season";
 
@@ -15,8 +14,7 @@ import { createSeasonCheck } from "./season";
 // made of live ESPN, or the committed recordings. Every read goes through it, so the recorded
 // league exercises the same parsers as the live one.
 
-// A scoreboard request's one view is its day, YYYYMMDD.
-export type EspnRequestKind = "league" | "pro-schedule" | "game" | "scoreboard";
+export type EspnRequestKind = "league" | "pro-schedule" | "game";
 
 export type EspnSourceRequest = {
   kind: EspnRequestKind;
@@ -65,24 +63,18 @@ export function requestKey(
 }
 
 // Reads from ESPN. League and pro-schedule reads first confirm that the configured season is the
-// one in progress (once per source); the game root needs no confirmation. The NBA scoreboard is
-// public: it goes out with no cookie and no season check, so neither can stop it.
+// one in progress (once per source); the game root needs no confirmation.
 export function createLiveSource(options: CreateLiveSourceOptions): EspnSource {
   const checkSeason = createSeasonCheck(options.season, (signal) =>
     readEspnJson({ url: gameRootUrl(), readName: "the game root", signal })
   );
   const urlFor = (request: EspnSourceRequest) => {
     if (request.kind === "game") return gameRootUrl();
-    if (request.kind === "pro-schedule") return proScheduleUrl(options.season);
+    if (request.kind === "pro-schedule") return proScheduleUrl(options.season, request.views);
     return leagueViewUrl(options.season, options.leagueId, request.views, request.scoringPeriodId);
   };
 
   return async (request) => {
-    if (request.kind === "scoreboard") {
-      const url = scoreboardUrl(request.views[0] ?? "");
-      const { readName, signal } = request;
-      return { body: await readEspnJson({ url, readName, signal, public: true }) };
-    }
     // Before the season check: its request sends no cookies, so an ESPN failure there would hide
     // unsendable ones.
     confirmSendableCredentials(options.credentials, request.readName);

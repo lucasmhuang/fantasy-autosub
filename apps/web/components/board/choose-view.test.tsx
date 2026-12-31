@@ -136,7 +136,6 @@ describe("ChooseView", () => {
       tip: "2026-10-28T00:30:00.000Z",
       phase: "live",
       period: 3,
-      clock: "5:00",
     };
     const todaysGame = {
       scoringPeriodId: 8,

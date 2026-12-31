@@ -5353,141 +5353,123 @@
         }
       ]
     },
-    "scoreboard:20261027": {
-      "events": [
-        {
-          "date": "2026-10-27T23:30Z",
-          "status": {
-            "period": 1,
-            "displayClock": "8:42",
-            "type": {
-              "state": "in",
-              "name": "STATUS_IN_PROGRESS",
-              "completed": false,
-              "shortDetail": "8:42 - 1st"
-            }
-          },
-          "competitions": [
-            {
-              "competitors": [
+    "pro-schedule:proTeamSchedules": {
+      "settings": {
+        "proTeams": [
+          {
+            "id": 13,
+            "proGamesByScoringPeriod": {
+              "8": [
                 {
-                  "homeAway": "home",
-                  "team": {
-                    "id": "2",
-                    "abbreviation": "BOS"
-                  }
-                },
-                {
-                  "homeAway": "away",
-                  "team": {
-                    "id": "17",
-                    "abbreviation": "BKN"
-                  }
+                  "date": 1793156400000,
+                  "homeProTeamId": 13,
+                  "awayProTeamId": 22,
+                  "detail": "10/27 - 11:00 PM EDT",
+                  "inProgress": false
                 }
               ]
             }
-          ]
-        },
-        {
-          "date": "2026-10-28T00:00Z",
-          "status": {
-            "period": 1,
-            "displayClock": "8:42",
-            "type": {
-              "state": "in",
-              "name": "STATUS_IN_PROGRESS",
-              "completed": false,
-              "shortDetail": "8:42 - 1st"
-            }
           },
-          "competitions": [
-            {
-              "competitors": [
+          {
+            "id": 17,
+            "proGamesByScoringPeriod": {
+              "8": [
                 {
-                  "homeAway": "home",
-                  "team": {
-                    "id": "18",
-                    "abbreviation": "NY"
-                  }
-                },
-                {
-                  "homeAway": "away",
-                  "team": {
-                    "id": "8",
-                    "abbreviation": "DET"
-                  }
+                  "date": 1793143800000,
+                  "homeProTeamId": 2,
+                  "awayProTeamId": 17,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
                 }
               ]
             }
-          ]
-        },
-        {
-          "date": "2026-10-28T00:00Z",
-          "status": {
-            "period": 1,
-            "displayClock": "8:42",
-            "type": {
-              "state": "in",
-              "name": "STATUS_IN_PROGRESS",
-              "completed": false,
-              "shortDetail": "8:42 - 1st"
-            }
           },
-          "competitions": [
-            {
-              "competitors": [
+          {
+            "id": 18,
+            "proGamesByScoringPeriod": {
+              "8": [
                 {
-                  "homeAway": "home",
-                  "team": {
-                    "id": "24",
-                    "abbreviation": "SA"
-                  }
-                },
-                {
-                  "homeAway": "away",
-                  "team": {
-                    "id": "23",
-                    "abbreviation": "SAC"
-                  }
+                  "date": 1793145600000,
+                  "homeProTeamId": 18,
+                  "awayProTeamId": 8,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
                 }
               ]
             }
-          ]
-        },
-        {
-          "date": "2026-10-28T03:00Z",
-          "status": {
-            "period": 0,
-            "displayClock": "0.0",
-            "type": {
-              "state": "pre",
-              "name": "STATUS_SCHEDULED",
-              "completed": false,
-              "shortDetail": "Scheduled"
-            }
           },
-          "competitions": [
-            {
-              "competitors": [
+          {
+            "id": 22,
+            "proGamesByScoringPeriod": {
+              "8": [
                 {
-                  "homeAway": "home",
-                  "team": {
-                    "id": "13",
-                    "abbreviation": "LAL"
-                  }
-                },
-                {
-                  "homeAway": "away",
-                  "team": {
-                    "id": "22",
-                    "abbreviation": "POR"
-                  }
+                  "date": 1793156400000,
+                  "homeProTeamId": 13,
+                  "awayProTeamId": 22,
+                  "detail": "10/27 - 11:00 PM EDT",
+                  "inProgress": false
                 }
               ]
             }
-          ]
-        }
-      ]
+          },
+          {
+            "id": 23,
+            "proGamesByScoringPeriod": {
+              "8": [
+                {
+                  "date": 1793145600000,
+                  "homeProTeamId": 24,
+                  "awayProTeamId": 23,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
+                }
+              ]
+            }
+          },
+          {
+            "id": 24,
+            "proGamesByScoringPeriod": {
+              "8": [
+                {
+                  "date": 1793145600000,
+                  "homeProTeamId": 24,
+                  "awayProTeamId": 23,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
+                }
+              ]
+            }
+          },
+          {
+            "id": 2,
+            "proGamesByScoringPeriod": {
+              "8": [
+                {
+                  "date": 1793143800000,
+                  "homeProTeamId": 2,
+                  "awayProTeamId": 17,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
+                }
+              ]
+            }
+          },
+          {
+            "id": 8,
+            "proGamesByScoringPeriod": {
+              "8": [
+                {
+                  "date": 1793145600000,
+                  "homeProTeamId": 18,
+                  "awayProTeamId": 8,
+                  "detail": "8:42 - 1st",
+                  "inProgress": true
+                }
+              ]
+            }
+          }
+        ]
+      }
     }
   }
 }

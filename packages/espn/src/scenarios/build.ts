@@ -1,11 +1,11 @@
 import { createReadClient } from "../read/client";
 import { DAY_VIEWS } from "../read/day";
 import { EspnError, type EspnErrorCode } from "../read/errors";
+import { GAME_STATE_VIEWS } from "../read/game-states";
 import { LINEUP_VIEWS } from "../read/league";
 import { PRO_SCHEDULE_VIEWS } from "../read/outlook";
 import { loadCommittedRecordings } from "../read/recordings";
 import { RULES_VIEWS } from "../read/rules";
-import { scoreboardDayOf } from "../read/scoreboard";
 import { createRecordedSource, type Recordings, requestKey } from "../read/source";
 import { WEEK_VIEWS } from "../read/week";
 
@@ -141,9 +141,8 @@ function emptyDay(recordings: Recordings, from: number, day: number) {
   return body;
 }
 
-// The recorded day (8) is 2026-10-27, Pacific: ESPN's day n is 2026-10-19 plus n.
-const RECORDED_DATE = "2026-10-27";
-const SCOREBOARD_KEY = requestKey({ kind: "scoreboard", views: [scoreboardDayOf(RECORDED_DATE)] });
+const RECORDED_DAY = "8";
+const GAME_STATES_KEY = requestKey({ kind: "pro-schedule", views: GAME_STATE_VIEWS });
 const PRO_SCHEDULE_KEY = requestKey({ kind: "pro-schedule", views: PRO_SCHEDULE_VIEWS });
 
 type ProScheduleBody = {
@@ -159,60 +158,29 @@ type ProScheduleBody = {
   };
 };
 
-// Day 8's slate as ESPN's NBA scoreboard would show it early in the evening: every game in its
+// Day 8's slate as ESPN's NBA schedule would show it early in the evening: every game in its
 // first period but the night's last tip, not yet started. Live with no points scored yet, so the
 // recorded day lines and scores still agree with it (the capture predates that night's games).
 async function liveGames(recordings: Recordings) {
   const { proTeams } = answer<ProScheduleBody>(recordings, PRO_SCHEDULE_KEY).settings;
-  const abbreviations = new Map(proTeams.map((team) => [team.id, team.abbrev]));
-  const games = new Map<string, { date: number; homeProTeamId: number; awayProTeamId: number }>();
-  for (const team of proTeams) {
-    for (const game of team.proGamesByScoringPeriod?.["8"] ?? []) {
-      games.set(`${game.date}:${game.homeProTeamId}:${game.awayProTeamId}`, game);
-    }
-  }
-  const lastTip = Math.max(...[...games.values()].map((game) => game.date));
-  const events = [...games.values()]
-    .sort((a, b) => a.date - b.date)
-    .map((game) => {
-      const live = game.date < lastTip;
-      const side = (homeAway: string, id: number) => ({
-        homeAway,
-        team: { id: String(id), abbreviation: abbreviations.get(id) ?? "" },
-      });
-      return {
-        date: `${new Date(game.date).toISOString().slice(0, 16)}Z`,
-        status: live
-          ? {
-              period: 1,
-              displayClock: "8:42",
-              type: {
-                state: "in",
-                name: "STATUS_IN_PROGRESS",
-                completed: false,
-                shortDetail: "8:42 - 1st",
-              },
-            }
-          : {
-              period: 0,
-              displayClock: "0.0",
-              type: {
-                state: "pre",
-                name: "STATUS_SCHEDULED",
-                completed: false,
-                shortDetail: "Scheduled",
-              },
-            },
-        competitions: [
-          {
-            competitors: [side("home", game.homeProTeamId), side("away", game.awayProTeamId)],
-          },
-        ],
-      };
-    });
+  const slateOf = (team: ProScheduleBody["settings"]["proTeams"][number]) =>
+    team.proGamesByScoringPeriod?.[RECORDED_DAY] ?? [];
+  const lastTip = Math.max(...proTeams.flatMap(slateOf).map((game) => game.date));
+  const withStatus = (game: ReturnType<typeof slateOf>[number]) => ({
+    ...game,
+    ...(game.date < lastTip
+      ? { detail: "8:42 - 1st", inProgress: true }
+      : { detail: "10/27 - 11:00 PM EDT", inProgress: false }),
+  });
+  const playing = proTeams
+    .filter((team) => slateOf(team).length > 0)
+    .map((team) => ({
+      id: team.id,
+      proGamesByScoringPeriod: { [RECORDED_DAY]: slateOf(team).map(withStatus) },
+    }));
   return {
     ...withDesignations(recordings, { [GUARD]: "OUT" }),
-    [SCOREBOARD_KEY]: { events },
+    [GAME_STATES_KEY]: { settings: { proTeams: playing } },
   };
 }
 

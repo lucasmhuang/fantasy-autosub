@@ -104,7 +104,7 @@ describe("ESPN read URLs", () => {
     expect(
       new URL(leagueViewUrl(2027, leagueId, ["mTeam"])).searchParams.has("scoringPeriodId")
     ).toBe(false);
-    expect(proScheduleUrl(2027)).toBe(
+    expect(proScheduleUrl(2027, ["proTeamSchedules_wl"])).toBe(
       "https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/2027?view=proTeamSchedules_wl"
     );
     expect(gameRootUrl()).toBe("https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba");

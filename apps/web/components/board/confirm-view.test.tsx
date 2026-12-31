@@ -210,7 +210,6 @@ describe("ConfirmView", () => {
             tip: "2026-10-28T00:00:00.000Z",
             phase: "live",
             period: 2,
-            clock: "1:00",
           },
         },
       })

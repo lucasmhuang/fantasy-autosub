@@ -121,7 +121,7 @@ describe("the scripted ESPN client", () => {
   it("shows day 8's games live in their first period, the night's last tip still scheduled", async () => {
     const client = scripted("live-games");
     const { lineup } = await client.getTeamWeek(1);
-    const { games: states } = await client.getGameStates("2026-10-27");
+    const { games: states } = await client.getGameStates(8);
 
     const live = states.filter((state) => state.phase === "live");
     const liveTeams = new Set(live.flatMap((game) => [game.homeProTeamId, game.awayProTeamId]));

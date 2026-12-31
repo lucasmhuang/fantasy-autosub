@@ -20,7 +20,7 @@ export const INTERNAL_READS = {
   },
   getGameStates: {
     path: "/internal/espn/game-states",
-    args: z.object({ date: z.iso.date() }),
+    args: z.object({ scoringPeriodId: z.number().int().positive() }),
   },
 } as const;
 export type InternalReadName = keyof typeof INTERNAL_READS;
@@ -47,8 +47,8 @@ export type InternalReadClient = Pick<EspnReadClient, InternalReadName> & {
 
 // Longer than the worker's 10 s read deadline, so a slow ESPN read fails as ESPN's, not as this.
 const DEFAULT_PROXY_TIMEOUT_MS = 12_000;
-// Longer than the scoreboard's own 3 s deadline, and far shorter than a read's: the board asks for
-// game states after the team's week.
+// Longer than the game states' own 3 s deadline, and far shorter than a read's: the board asks for
+// them after the team's week.
 const DEFAULT_GAME_STATES_TIMEOUT_MS = 5_000;
 // Every signed-in page asks for the status to draw its bar: one that doesn't answer in 2 s means no
 // bar, never a page held back.
@@ -71,10 +71,10 @@ export function createInternalReadClient(options: {
     // The worker sends the read's own result, so it is the read's type.
     getTeamWeek: async (teamId) => (await ask("getTeamWeek", { teamId })) as TeamWeekRead,
     checkLeagueRules: async () => (await ask("checkLeagueRules", {})) as LeagueRulesRead,
-    getGameStates: async (date) =>
+    getGameStates: async (scoringPeriodId) =>
       (await ask(
         "getGameStates",
-        { date },
+        { scoringPeriodId },
         options.gameStatesTimeoutMs ?? DEFAULT_GAME_STATES_TIMEOUT_MS
       )) as GameStatesRead,
     // A new shape rather than a read's own result, so it is checked: an older worker has no such

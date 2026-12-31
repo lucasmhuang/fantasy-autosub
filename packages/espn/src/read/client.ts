@@ -14,6 +14,7 @@ import type {
 import { CREDENTIAL_VIEWS, confirmOwnerCredentials, credentialResponseSchema } from "./credentials";
 import { DAY_VIEWS, dayResponseSchema, teamDayOf } from "./day";
 import { EspnError } from "./errors";
+import { GAME_STATE_VIEWS, gameStatesOf, gameStatesResponseSchema } from "./game-states";
 import {
   type LeagueBase,
   LINEUP_VIEWS,
@@ -35,7 +36,6 @@ import {
   rulesResponseSchema,
   settingMismatchesOf,
 } from "./rules";
-import { gameStatesOf, scoreboardDayOf, scoreboardResponseSchema } from "./scoreboard";
 import type { EspnSource, EspnSourceResponse } from "./source";
 import { gameDaysOf, lastDayLatestTipOf, matchupOf, withTeamNames } from "./team-week";
 import {
@@ -50,21 +50,21 @@ import {
 } from "./week";
 
 // ownerSwid is the member whose cookies the reads use (ESPN_SWID); only the credential check needs it.
-// The scoreboard has its own, shorter deadline: the board reads it after the team's week.
+// Game states have their own, shorter deadline: the board reads them after the team's week.
 export type CreateReadClientOptions = {
   now?: () => Date;
   timeoutMs?: number;
-  scoreboardTimeoutMs?: number;
+  gameStatesTimeoutMs?: number;
   ownerSwid?: string;
 };
 
-const DEFAULT_SCOREBOARD_TIMEOUT_MS = 3_000;
+const DEFAULT_GAME_STATES_TIMEOUT_MS = 3_000;
 
 type ReadContext = {
   source: EspnSource;
   now: () => Date;
   timeoutMs: number;
-  scoreboardTimeoutMs: number;
+  gameStatesTimeoutMs: number;
 };
 
 function metaOf(league: LeagueBase, response: EspnSourceResponse, readAt: Date): ReadMeta {
@@ -307,25 +307,28 @@ async function readTeamWeek(context: ReadContext, teamId: number): Promise<TeamW
   };
 }
 
-// One day's NBA games and their states, from ESPN's public scoreboard.
-async function readGameStates(context: ReadContext, date: string): Promise<GameStatesRead> {
-  const readName = `the NBA scoreboard for ${date}`;
+// One day's NBA games and their states, from ESPN's NBA schedule.
+async function readGameStates(
+  context: ReadContext,
+  scoringPeriodId: number
+): Promise<GameStatesRead> {
+  const readName = `the NBA games of day ${scoringPeriodId}`;
   const response = await context.source({
-    kind: "scoreboard",
-    views: [scoreboardDayOf(date)],
+    kind: "pro-schedule",
+    views: GAME_STATE_VIEWS,
     readName,
-    signal: createReadDeadline(context.scoreboardTimeoutMs),
-    responseSchema: scoreboardResponseSchema,
+    signal: createReadDeadline(context.gameStatesTimeoutMs),
+    responseSchema: gameStatesResponseSchema,
   });
-  const body = parseResponse(scoreboardResponseSchema, response.body, readName);
+  const body = parseResponse(gameStatesResponseSchema, response.body, readName);
   return {
     meta: {
       source: response.capturedAt === undefined ? "live" : "recorded",
       ...(response.capturedAt === undefined ? {} : { capturedAt: response.capturedAt }),
       readAt: context.now().toISOString(),
     },
-    date,
-    games: gameStatesOf(body, readName),
+    scoringPeriodId,
+    games: gameStatesOf(body, scoringPeriodId),
   };
 }
 
@@ -363,7 +366,7 @@ export function createReadClient(
     source,
     now: options.now ?? (() => new Date()),
     timeoutMs: options.timeoutMs ?? DEFAULT_READ_TIMEOUT_MS,
-    scoreboardTimeoutMs: options.scoreboardTimeoutMs ?? DEFAULT_SCOREBOARD_TIMEOUT_MS,
+    gameStatesTimeoutMs: options.gameStatesTimeoutMs ?? DEFAULT_GAME_STATES_TIMEOUT_MS,
   };
 
   return {
@@ -381,6 +384,6 @@ export function createReadClient(
     checkLeagueRules: () => readLeagueRules(context),
     getPlayerOutlook: (teamId) => readPlayerOutlook(context, teamId),
     getTeamWeek: (teamId) => readTeamWeek(context, teamId),
-    getGameStates: (date) => readGameStates(context, date),
+    getGameStates: (scoringPeriodId) => readGameStates(context, scoringPeriodId),
   };
 }

@@ -28,7 +28,6 @@ const LIVE: GameState = {
   tip: "2026-10-27T23:30:00.000Z",
   phase: "live",
   period: 3,
-  clock: "4:41",
 };
 
 const option = (fields: Partial<BoardOption> = {}): BoardOption => ({
@@ -306,7 +305,7 @@ describe("BoardView: the matchup, the roster and the freshness line", () => {
     expect(elementsWithClass(html, "live").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows tip times and no live dot when the scoreboard wasn't read", () => {
+  it("shows tip times and no live dot when the game states weren't read", () => {
     const board = found();
     const unread = {
       ...board,

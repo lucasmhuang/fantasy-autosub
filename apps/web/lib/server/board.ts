@@ -51,8 +51,8 @@ export type BoardLineupSlot = { slot: string; playerId: number | null; name: str
 export type BoardEditItem = { playerId: number; name: string; fromSlot: string; toSlot: string };
 export type BoardEdit = { items: BoardEditItem[]; movedStarters: number };
 
-// gameState is his NBA game's state today from ESPN's scoreboard, or null: no game today, or the
-// scoreboard unread, when only the tip time can be shown (FM-BOARD-9).
+// gameState is his NBA game's state today from ESPN's NBA schedule, or null: no game today, or the
+// states unread, when only the tip time can be shown (FM-BOARD-9).
 export type BoardOption = {
   playerId: number;
   name: string;
@@ -355,17 +355,16 @@ export async function readTeamWeek(teamId: number): Promise<TeamWeekRead | EspnU
   }
 }
 
-// Today's NBA games by team, from ESPN's scoreboard (M1), asked once and only when someone on the
-// team plays today. ESPN's day runs midnight to midnight Pacific, so the date asked is the Pacific
-// date of today's tips, never a tip's UTC date. Unread, the board shows tip times (FM-BOARD-9).
+// Today's NBA games by team, from ESPN's NBA schedule (M1), asked once and only when someone on the
+// team plays today. Unread, the board shows tip times (FM-BOARD-9).
 async function readTodaysGameStates(read: TeamWeekRead): Promise<ReadonlyMap<number, GameState>> {
   const today = read.week.todayScoringPeriodId;
-  const tip = read.players
-    .flatMap((player) => player.weekGames)
-    .find((game) => game.scoringPeriodId === today)?.date;
-  if (tip === undefined) return new Map();
+  const playsToday = read.players.some((player) =>
+    player.weekGames.some((game) => game.scoringPeriodId === today)
+  );
+  if (!playsToday) return new Map();
   try {
-    const { games } = await getWebEspn().getGameStates(pacificCalendarDate(new Date(tip)));
+    const { games } = await getWebEspn().getGameStates(today);
     return new Map(
       games.flatMap((game) => [
         [game.homeProTeamId, game],
@@ -714,7 +713,7 @@ function describePlayer(context: BoardContext, player: LineupPlayer) {
   };
 }
 
-// His NBA team's game today, as the scoreboard read it.
+// His NBA team's game today, as ESPN's NBA schedule gives it.
 function todaysGameState(context: BoardContext, outlook: PlayerOutlook | undefined) {
   const today = context.read.week.todayScoringPeriodId;
   if (!outlook?.weekGames.some((game) => game.scoringPeriodId === today)) return null;

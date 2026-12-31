@@ -134,7 +134,6 @@ const POR_AT_LAL: GameState = {
   tip: "2026-10-28T03:00:00.000Z",
   phase: "scheduled",
   period: 0,
-  clock: "0.0",
 };
 const BKN_AT_BOS: GameState = {
   homeProTeamId: 2,
@@ -142,25 +141,24 @@ const BKN_AT_BOS: GameState = {
   tip: "2026-10-27T23:30:00.000Z",
   phase: "live",
   period: 3,
-  clock: "4:41",
 };
 
-// The one-out-starter scenario, its scoreboard answering `answer` and keeping each date asked.
-function scriptedWithScoreboard(
-  answer: (date: string) => Promise<readonly GameState[]>,
+// The one-out-starter scenario, its game states answering `answer` and keeping each day asked.
+function scriptedWithGameStates(
+  answer: () => Promise<readonly GameState[]>,
   change?: ReadChange
-): string[] {
-  const asked: string[] = [];
+): number[] {
+  const asked: number[] = [];
   const espn = createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" });
   setWebEspn(
     {
       ...espn,
-      getGameStates: async (date): Promise<GameStatesRead> => {
-        asked.push(date);
+      getGameStates: async (scoringPeriodId): Promise<GameStatesRead> => {
+        asked.push(scoringPeriodId);
         return {
           meta: { source: "live", readAt: "2026-10-28T01:00:00.000Z" },
-          date,
-          games: await answer(date),
+          scoringPeriodId,
+          games: await answer(),
         };
       },
     },
@@ -184,33 +182,18 @@ function gameStatesOn(board: Extract<TeamBoard, { status: "board" }>) {
 }
 
 describe("loadTeamBoard: game states", () => {
-  // ESPN's day is Pacific, so the scoreboard is asked for the Pacific date of today's tips: an
-  // evening tip's UTC date (Lillard's, 03:00Z on the 28th) would ask the next day's slate. Only his
-  // game is left here, so the date can only come from a tip whose UTC date is the next day's.
-  webDbTest("asks the scoreboard once, for the Pacific date of today's games", async () => {
-    const asked = scriptedWithScoreboard(
-      async () => [],
-      (read) => ({
-        ...read,
-        players: read.players.map((player) => ({
-          ...player,
-          weekGames: player.weekGames.filter(
-            (game) =>
-              game.scoringPeriodId !== read.week.todayScoringPeriodId || player.playerId === LILLARD
-          ),
-        })),
-      })
-    );
+  webDbTest("asks for the game states once, of ESPN's today", async () => {
+    const asked = scriptedWithGameStates(async () => []);
 
     await loadTeamBoard({ teamId: 1, revealAll: true });
 
-    expect(asked).toEqual(["2026-10-27"]);
+    expect(asked).toEqual([8]);
   });
 
   webDbTest(
     "gives each player whose game is today that game's state, and others none",
     async () => {
-      scriptedWithScoreboard(async () => [POR_AT_LAL, BKN_AT_BOS]);
+      scriptedWithGameStates(async () => [POR_AT_LAL, BKN_AT_BOS]);
 
       const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
 
@@ -223,11 +206,11 @@ describe("loadTeamBoard: game states", () => {
   // FM-BOARD-9: when the game state can't be read, the board shows tip times and no live state,
   // and nothing else on it changes.
   webDbTest.for(["not_recorded", "espn_unavailable", "worker_unreachable"] as const)(
-    "shows no game state when the scoreboard fails with %s, and nothing else changes",
+    "shows no game state when the read fails with %s, and nothing else changes",
     async (code, { webLog }) => {
-      scriptedWithScoreboard(async () => []);
+      scriptedWithGameStates(async () => []);
       const unread = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
-      scriptedWithScoreboard(async () => Promise.reject(new EspnError(code, "invented refusal")));
+      scriptedWithGameStates(async () => Promise.reject(new EspnError(code, "invented refusal")));
 
       const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
 
@@ -240,7 +223,7 @@ describe("loadTeamBoard: game states", () => {
   );
 
   webDbTest("asks nothing when none of the team's players plays today", async () => {
-    const asked = scriptedWithScoreboard(
+    const asked = scriptedWithGameStates(
       async () => [POR_AT_LAL, BKN_AT_BOS],
       (read) => ({
         ...read,
@@ -775,7 +758,7 @@ describe("loadTeamBoard: the roster", () => {
         mode: "scripted",
         scenario: "one-out-starter",
       }).getTeamWeek(1);
-      scriptedWithScoreboard(async () => [BKN_AT_BOS], withLines(EDEY, { 7: 12.5 }, false));
+      scriptedWithGameStates(async () => [BKN_AT_BOS], withLines(EDEY, { 7: 12.5 }, false));
 
       const { roster } = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
@@ -854,7 +837,7 @@ describe("loadTeamBoard: the roster", () => {
 
 describe("loadTeamBoard: when it can't read everything", () => {
   webDbTest("shows the last read, marked stale, when ESPN can't be reached", async () => {
-    scriptedWithScoreboard(async () => [BKN_AT_BOS]);
+    scriptedWithGameStates(async () => [BKN_AT_BOS]);
     const fresh = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
     refusingWith("espn_unavailable");
 
@@ -966,7 +949,7 @@ describe("loadTeamBoard: what an option card shows", () => {
 
 describe("loadTeamBoard: an option's game today", () => {
   webDbTest("gives an option today's game when his team plays today, else none", async () => {
-    scriptedWithScoreboard(async () => [BKN_AT_BOS]);
+    scriptedWithGameStates(async () => [BKN_AT_BOS]);
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
 

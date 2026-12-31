@@ -170,7 +170,7 @@ export function setWebEspn(
   globalThis.__injurysubWebEspn = {
     getTeamWeek: async (teamId) => change(await espn.getTeamWeek(teamId)),
     checkLeagueRules: () => espn.checkLeagueRules(),
-    getGameStates: (date) => espn.getGameStates(date),
+    getGameStates: (scoringPeriodId) => espn.getGameStates(scoringPeriodId),
     getWorkerStatus: async () => ({ sendMode }),
   };
 }

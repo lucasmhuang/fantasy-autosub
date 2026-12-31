@@ -34,7 +34,6 @@ const state = (fields: Partial<GameState>): GameState => ({
   tip: "2026-10-28T02:00:00.000Z",
   phase: "scheduled",
   period: 0,
-  clock: "0.0",
   ...fields,
 });
 
@@ -111,7 +110,7 @@ describe("headlineSentence", () => {
 });
 
 describe("gameText", () => {
-  it("gives today's game its state from the scoreboard, quarter included", () => {
+  it("gives today's game its state, quarter included", () => {
     const today = game();
 
     expect(
@@ -141,7 +140,7 @@ describe("gameText", () => {
     ).toEqual({ text: "Final @ SAC", live: false });
   });
 
-  it("falls back to the tip time when the scoreboard isn't read or the game hasn't started", () => {
+  it("falls back to the tip time when its state isn't read or the game hasn't started", () => {
     const today = game();
 
     expect(gameText({ todaysGame: today, nextGame: today, gameState: null }, PT)).toEqual({

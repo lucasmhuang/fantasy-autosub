@@ -75,10 +75,10 @@ describe("the worker's internal read API, through the web's proxy", () => {
   });
 
   it("gives the web the same game states as the client, for the date it asked", async () => {
-    const asked: string[] = [];
+    const asked: number[] = [];
     const states: GameStatesRead = {
       meta: { source: "live", readAt: "2026-11-16T01:06:16.562Z" },
-      date: "2026-11-15",
+      scoringPeriodId: 27,
       games: [
         {
           homeProTeamId: 20,
@@ -86,40 +86,37 @@ describe("the worker's internal read API, through the web's proxy", () => {
           tip: "2026-11-15T18:00:00.000Z",
           phase: "live",
           period: 3,
-          clock: "4:41",
         },
       ],
     };
     const espn: EspnReadOnlyClient = {
       ...createEspnReadClient({ mode: "stub" }),
-      getGameStates: async (date) => {
-        asked.push(date);
+      getGameStates: async (scoringPeriodId) => {
+        asked.push(scoringPeriodId);
         return states;
       },
     };
     const proxy = await proxyTo(espn);
 
-    expect(withoutReadTime(await proxy.getGameStates("2026-11-15"))).toEqual(
-      withoutReadTime(states)
-    );
-    expect(asked).toEqual(["2026-11-15"]);
+    expect(withoutReadTime(await proxy.getGameStates(27))).toEqual(withoutReadTime(states));
+    expect(asked).toEqual([27]);
   });
 
-  it("gives the web the live-games scenario's scoreboard as reading it directly", async () => {
+  it("gives the web the live-games scenario's game states as reading it directly", async () => {
     const espn = createEspnReadClient({ mode: "scripted", scenario: "live-games" });
     const proxy = await proxyTo(espn);
 
-    const direct = await espn.getGameStates("2026-10-27");
-    const proxied = await proxy.getGameStates("2026-10-27");
+    const direct = await espn.getGameStates(8);
+    const proxied = await proxy.getGameStates(8);
 
     expect(withoutReadTime(proxied)).toEqual(withoutReadTime(direct));
     expect(proxied.games.some((game) => game.phase === "live")).toBe(true);
   });
 
-  it("carries the stub's missing scoreboard across as not recorded", async () => {
+  it("carries the stub's missing game states across as not recorded", async () => {
     const proxy = await proxyTo(createEspnReadClient({ mode: "stub" }));
 
-    const failure = await proxy.getGameStates("2026-10-27").catch((error: unknown) => error);
+    const failure = await proxy.getGameStates(8).catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ code: "not_recorded" });
   });

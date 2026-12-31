@@ -12,7 +12,7 @@ export type BoardRowProps = {
   face?: FaceImage | null;
   // Team · next game or game state ("GS · 7:00 PM PT vs SAC", "Live, Q3 @ CHA").
   meta: string;
-  // Only while the scoreboard says the game is on.
+  // Only while ESPN says the game is on.
   live?: boolean;
   dayToDay?: boolean;
   // A bench player designated OUT or suspended, said in his meta line.
