@@ -84,9 +84,10 @@ const transactionItemSchema = z.object({
   toTeamId: z.number().int(),
 });
 // ESPN leaves `items` off a declined or upheld trade and `status` off an accepted one (the live
-// league, 2026-11-14: 11 of 836 records). What places a record (its id, type, team, day, time and
-// whether a league manager made it) stays required, so a record detection can't place pauses the
-// watch rather than going unseen.
+// league, 2026-11-14: 11 of 836 records), and once sent a declined trade's item with a null type
+// (2026-11-18). Items it can't read count as none, so a league manager's record still raises its
+// alert. What places a record (its id, type, team, day, time and whether a league manager made
+// it) stays required, so a record detection can't place pauses the watch rather than going unseen.
 const transactionSchema = z.object({
   id: z.string(),
   type: z.string(),
@@ -95,7 +96,7 @@ const transactionSchema = z.object({
   scoringPeriodId: z.number().int(),
   isLeagueManager: z.boolean(),
   proposedDate: z.number(),
-  items: z.array(transactionItemSchema).default([]),
+  items: z.array(transactionItemSchema).catch([]),
 });
 // ESPN leaves `transactions` out on a day with none (2026's days 160-166, probed 2026-10-29).
 const transactionsResponseSchema = z.object({

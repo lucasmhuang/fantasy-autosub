@@ -156,6 +156,41 @@ describe("the transaction log read", () => {
     ]);
   });
 
+  // The live league, 2026-11-18: a declined trade whose one item had a null type stopped the watch
+  // for six weeks, since every pass read that day again.
+  it("reads a record whose items it can't read as one without items, and the rest as they are", async () => {
+    const nullType = [{ ...lmLineupEdit.items[0], type: null }];
+    const declined = { ...managerMove, type: "TRADE_DECLINE", items: nullType };
+    const lmEdit = { ...lmLineupEdit, id: "0b6c1d52-0000-4000-8000-000000000005", items: nullType };
+    answer = () => ({
+      status: 200,
+      body: { id: LEAGUE_ID, scoringPeriodId: 30, transactions: [declined, lmEdit, lmLineupEdit] },
+    });
+
+    const transactions = await client().getTransactions(30);
+
+    expect(
+      transactions.map(({ transactionId, byLeagueManager, items }) => ({
+        transactionId,
+        byLeagueManager,
+        items: items.length,
+      }))
+    ).toEqual([
+      { transactionId: declined.id, byLeagueManager: false, items: 0 },
+      { transactionId: lmEdit.id, byLeagueManager: true, items: 0 },
+      { transactionId: lmLineupEdit.id, byLeagueManager: true, items: 2 },
+    ]);
+  });
+
+  it("refuses a record that doesn't say whether a league manager made it", async () => {
+    const { isLeagueManager: _isLeagueManager, ...unplaced } = managerMove;
+    answer = () => ({ status: 200, body: { id: LEAGUE_ID, transactions: [unplaced] } });
+
+    await expect(client().getTransactions(30)).rejects.toMatchObject({
+      code: "unrecognized_response",
+    });
+  });
+
   it("fails a refused cookie as credentials_rejected", async () => {
     answer = () => ({ status: 401, body: { details: [{ type: "AUTH_LEAGUE_NOT_VISIBLE" }] } });
 
