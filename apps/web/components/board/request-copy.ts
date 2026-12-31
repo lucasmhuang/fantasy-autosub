@@ -155,7 +155,7 @@ function settled(view: Found, reading: Reading, going: string): StatusPanelWords
       return {
         tone: "neutral",
         word: "Reversed",
-        who: `${going} can't be requested again this week`,
+        who: "",
         sentence: reversedSentence(view, reading),
       };
     default:

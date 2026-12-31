@@ -403,7 +403,7 @@ function ReverseForm({ detail }: { detail: Found }) {
   return (
     <ReversePanel
       detail={detail}
-      fallback={`${takeBack} The lineup stays unless you change it on ESPN. ${surname(request.injuredName)} can't be requested again this week.`}
+      fallback={`${takeBack} The lineup stays unless you change it on ESPN.`}
     >
       <ActionForm detail={detail} action="reverse">
         <Button variant="secondary" type="submit">

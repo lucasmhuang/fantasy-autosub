@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   type ActionContext,
   allowedActions,
-  blocksNewRequest,
   executorTransition,
   type RequestAction,
   type RequestState,
@@ -279,14 +278,6 @@ describe("allowedActions", () => {
     expect(allowedActions(state("completed", { lineupState: "verified" }), open)).toEqual([
       "reverse",
     ]);
-  });
-});
-
-describe("blocksNewRequest", () => {
-  it("frees the injured player for a new request only after a refusal, rejection or withdrawal", () => {
-    const freeing = subRequestStatuses.filter((status) => !blocksNewRequest(status));
-
-    expect(freeing).toEqual(["refused", "rejected", "withdrawn"]);
   });
 });
 

@@ -1552,7 +1552,7 @@ describe("a starter an earlier swap this week moved", () => {
 
   // Each run reads the lines the one before kept, as the app writes them.
   dbTest(
-    "settles a swap and its return in turn, leaving the starter his points from the return on",
+    "settles a swap, its return and the same swap again in turn, only the last one in counting",
     async ({ database }) => {
       const setup = await setUp(database.connection);
       await insertTatumRequest(setup, { replacementPointsAtRequestTenths: 57 });
@@ -1573,6 +1573,15 @@ describe("a starter an earlier swap this week moved", () => {
       expect(result).toMatchObject({ kind: "completed", finalTenths: 57 });
       expect((await detailOf(setup, backId)).request.finalAdjustmentTenths).toBe(57);
       expect(await sideOf(setup, "team")).toMatchObject({ adjustment: TATUM_OWED / 10 });
+
+      // Out a second time: his first request is finished, so it's no longer in the way.
+      setup.fake.setDesignation(TATUM, "OUT");
+      const again = { requestMoment: minutesFrom(now, -10), createdAt: minutesFrom(now, -10) };
+      await insertTatumRequest(setup, { replacementPointsAtRequestTenths: 90, ...again });
+      const third = await runExecutorPass(sendingContextFor(setup));
+
+      expect(third).toMatchObject({ kind: "completed", finalTenths: -90 });
+      expect(await sideOf(setup, "team")).toMatchObject({ adjustment: (TATUM_OWED - 90) / 10 });
     }
   );
 

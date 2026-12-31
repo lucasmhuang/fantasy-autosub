@@ -166,9 +166,7 @@ describe("requestStatusPanel", () => {
       sentence: 'Sam: "He played Monday."',
     });
     expect(panel(view({ status: "withdrawn" })).sentence).toBe("");
-    expect(panel(view({ status: "reversed" })).who).toBe(
-      "Lillard can't be requested again this week"
-    );
+    expect(panel(view({ status: "reversed" })).who).toBe("");
     expect(
       panel(
         view(

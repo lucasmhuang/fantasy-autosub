@@ -80,12 +80,12 @@ describe("sub_requests", () => {
     ]);
   });
 
-  dbTest(
-    "refuses a second active request for one injured player in a matchup",
-    async ({ database }) => {
+  dbTest.for(["awaiting_approval", "queued", "executing", "needs_review"])(
+    "refuses a second request for one injured player while his first is %s",
+    async (status, { database }) => {
       const { pool } = database.connection;
       const commissioner = await insertCommissioner(pool);
-      await insertRequest(pool, commissioner, { status: "completed" });
+      await insertRequest(pool, commissioner, { status });
 
       expect(await refusalOf(insertRequest(pool, commissioner))).toMatchObject({
         code: "23505",
@@ -95,17 +95,18 @@ describe("sub_requests", () => {
   );
 
   dbTest(
-    "accepts a new request once the earlier one was refused, rejected or withdrawn",
+    "accepts a new request once every earlier one is finished, however it ended",
     async ({ database }) => {
       const { pool } = database.connection;
       const commissioner = await insertCommissioner(pool);
-      for (const status of ["refused", "rejected", "withdrawn"]) {
+      const ended = ["refused", "rejected", "withdrawn", "completed", "completed", "reversed"];
+      for (const status of [...ended, "completed_manually"]) {
         await insertRequest(pool, commissioner, { status });
       }
 
       await insertRequest(pool, commissioner);
       const { rows } = await pool.query("select count(*)::int as count from sub_requests");
-      expect(rows).toEqual([{ count: 4 }]);
+      expect(rows).toEqual([{ count: 8 }]);
     }
   );
 

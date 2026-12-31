@@ -502,15 +502,17 @@ describe("loadTeamBoard", () => {
     );
   }
 
-  webDbTest("offers options again after a request was rejected", async ({ database }) => {
-    scripted("one-out-starter");
-    await insertInventedRequest(database.connection.db, { status: "rejected", reviewReason: null });
+  for (const status of ["rejected", "completed", "completed_manually", "reversed"] as const) {
+    webDbTest(`offers options again once his request is ${status}`, async ({ database }) => {
+      scripted("one-out-starter");
+      await insertInventedRequest(database.connection.db, { status, reviewReason: null });
 
-    const lillard = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), LILLARD);
+      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
-    expect(lillard.request).toBeNull();
-    expect(lillard.options.length).toBeGreaterThan(0);
-  });
+      expect(starter(board, LILLARD).request).toBeNull();
+      expect(starter(board, LILLARD).options.length).toBeGreaterThan(0);
+    });
+  }
 
   webDbTest("says ESPN isn't connected yet in none mode", async () => {
     webEspnFor(createEspnReadClient({ mode: "none" }));

@@ -205,7 +205,7 @@ describe("reverseWords", () => {
         reversal: { currentTenths: -878, enterTenths: 0, appliedTenths: -878 },
       })
     ).toEqual({
-      text: "On ESPN's Scoreboard, open Matchup 4, then Adjust Scoring on Glass Cannons' pairing. Set their adjustment to 0.0 (now −87.8). The lineup stays unless you change it on ESPN. Brown can't be requested again this week.",
+      text: "On ESPN's Scoreboard, open Matchup 4, then Adjust Scoring on Glass Cannons' pairing. Set their adjustment to 0.0 (now −87.8). The lineup stays unless you change it on ESPN.",
       value: "0.0",
     });
   });

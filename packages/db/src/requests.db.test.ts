@@ -172,12 +172,13 @@ describe("createRequest", () => {
 
 describe("findActiveRequest", () => {
   dbTest(
-    "finds the injured player's live request, ignoring freed and proving ones",
+    "finds the injured player's live request, ignoring finished and proving ones",
     async ({ database }) => {
       const { db } = database.connection;
       const requestedBy = await insertInventedUser(db, 5);
       const where = { season: 2027, matchupPeriodId: 3, teamId: 5, injuredPlayerId: 2 };
       await createRequest(db, creation(newRequest(requestedBy, { status: "withdrawn" }), false));
+      await createRequest(db, creation(newRequest(requestedBy, { status: "completed" }), false));
       await createRequest(
         db,
         creation(newRequest(requestedBy, { kind: "proving", status: "completed" }), false)
@@ -200,11 +201,12 @@ describe("listActiveTeamRequests", () => {
       const requestedBy = await insertInventedUser(db, 5);
       const where = { season: 2027, matchupPeriodId: 3, teamId: 5 };
       const live = [
-        newRequest(requestedBy, { status: "completed" }),
-        newRequest(requestedBy, { injuredPlayerId: 3, status: "reversed" }),
+        newRequest(requestedBy, { status: "queued" }),
+        newRequest(requestedBy, { injuredPlayerId: 3, status: "needs_review" }),
       ];
       const others = [
         newRequest(requestedBy, { injuredPlayerId: 4, status: "rejected" }),
+        newRequest(requestedBy, { injuredPlayerId: 9, status: "completed" }),
         newRequest(requestedBy, { injuredPlayerId: 5, kind: "proving" }),
         newRequest(requestedBy, { injuredPlayerId: 6, matchupPeriodId: 4 }),
         newRequest(requestedBy, { injuredPlayerId: 7, season: 2026 }),
@@ -545,6 +547,12 @@ describe("findLaterSwapCounting", () => {
     { label: "waits on the commissioner", fields: { status: "needs_review" } },
   ] as const)("finds a later request that $label", async ({ fields }, { database }) => {
     const { later, found } = await laterThan(database.connection.db, fields);
+
+    expect(found?.requestId).toBe(later.requestId);
+  });
+
+  dbTest("finds a later request that takes the same starter out again", async ({ database }) => {
+    const { later, found } = await laterThan(database.connection.db, { injuredPlayerId: 2 });
 
     expect(found?.requestId).toBe(later.requestId);
   });

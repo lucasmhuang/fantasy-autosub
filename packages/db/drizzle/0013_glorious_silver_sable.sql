@@ -1,0 +1,2 @@
+DROP INDEX "sub_requests_active_injured_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "sub_requests_active_injured_unique" ON "sub_requests" USING btree ("season","matchup_period_id","team_id","injured_player_id") WHERE "sub_requests"."status" in ('awaiting_approval', 'queued', 'executing', 'needs_review') and "sub_requests"."kind" <> 'proving';

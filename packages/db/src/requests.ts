@@ -45,8 +45,8 @@ export type RequestPatch = Partial<
   Omit<NewSubRequest, "requestId" | "version" | "createdAt" | "updatedAt">
 >;
 
-// Statuses that free an injured player for a new request; the partial unique index uses the same.
-const FREEING_STATUSES = ["refused", "rejected", "withdrawn"] as const;
+// Statuses that hold an injured player from a new request; the partial unique index uses the same.
+const LIVE_STATUSES = ["awaiting_approval", "queued", "executing", "needs_review"] as const;
 // The statuses waiting on the commissioner: the queue's "Needs you" and the shell's count.
 export const NEEDS_THE_COMMISSIONER: readonly SubRequestRecord["status"][] = [
   "awaiting_approval",
@@ -122,7 +122,7 @@ function holdsInjuredPlayers(where: { season: number; matchupPeriodId: number; t
     eq(subRequests.season, where.season),
     eq(subRequests.matchupPeriodId, where.matchupPeriodId),
     eq(subRequests.teamId, where.teamId),
-    notInArray(subRequests.status, [...FREEING_STATUSES]),
+    inArray(subRequests.status, [...LIVE_STATUSES]),
     ne(subRequests.kind, "proving")
   );
 }

@@ -221,7 +221,7 @@ export function reverseWords({
 }): { text: string; value: string } {
   const value = enteredPoints(reversal.enterTenths);
   return {
-    text: `On ESPN's Scoreboard, open Matchup ${request.matchupPeriodId}, then Adjust Scoring on ${possessive(team)} pairing. Set their adjustment to ${value} (now ${enteredPoints(reversal.currentTenths)}). The lineup stays unless you change it on ESPN. ${surname(request.injuredName)} can't be requested again this week.`,
+    text: `On ESPN's Scoreboard, open Matchup ${request.matchupPeriodId}, then Adjust Scoring on ${possessive(team)} pairing. Set their adjustment to ${value} (now ${enteredPoints(reversal.currentTenths)}). The lineup stays unless you change it on ESPN.`,
     value,
   };
 }

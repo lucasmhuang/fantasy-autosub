@@ -153,12 +153,12 @@ export const subRequests = pgTable(
       table.teamId,
       table.idempotencyKey
     ),
-    // One live request per injured player per matchup. A refused, rejected or withdrawn one frees
+    // One live request per injured player per matchup. A finished one, however it ended, frees
     // him; a proving request never holds him.
     activeInjuredUnique: uniqueIndex("sub_requests_active_injured_unique")
       .on(table.season, table.matchupPeriodId, table.teamId, table.injuredPlayerId)
       .where(
-        sql`${table.status} not in ('refused', 'rejected', 'withdrawn') and ${table.kind} <> 'proving'`
+        sql`${table.status} in ('awaiting_approval', 'queued', 'executing', 'needs_review') and ${table.kind} <> 'proving'`
       ),
     statusIdx: index("sub_requests_status_idx").on(table.status),
     teamCreatedAtIdx: index("sub_requests_team_id_created_at_idx").on(

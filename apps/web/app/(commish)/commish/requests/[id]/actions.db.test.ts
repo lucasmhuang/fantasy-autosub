@@ -332,7 +332,7 @@ describe("the commissioner's actions on a request", () => {
   );
 
   webDbTest(
-    "reverses a processed substitution, keeping its starter from a new request that week",
+    "reverses a processed substitution, leaving its starter free for a new request that week",
     async ({ database }) => {
       const { db } = database.connection;
       setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
@@ -363,7 +363,7 @@ describe("the commissioner's actions on a request", () => {
       await confirm(form("/requests", manager.token, fields));
       expect(
         (await db.select().from(subRequests)).find((row) => row.requestId !== requestId)
-      ).toMatchObject({ status: "refused", refusalReason: "active_request_exists" });
+      ).toMatchObject({ status: "needs_review", refusalReason: null });
     }
   );
 

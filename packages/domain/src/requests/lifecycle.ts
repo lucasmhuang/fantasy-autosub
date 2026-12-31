@@ -104,7 +104,6 @@ const HELD_ADJUSTMENT_REASONS: readonly ReviewReason[] = [
   "adjustment_held_rules",
   "adjustment_changed",
 ];
-const FREEING_STATUSES: readonly SubRequestStatus[] = ["refused", "rejected", "withdrawn"];
 // The actions a person takes; expire and end_week are the worker's sweeps.
 const PERSON_ACTIONS: readonly RequestActionType[] = [
   "withdraw",
@@ -207,11 +206,6 @@ export function transition(
 
 export function allowedActions(from: RequestState, context: ActionContext): RequestActionType[] {
   return PERSON_ACTIONS.filter((type) => transition(from, { type }, context).ok);
-}
-
-// Whether a request in this status keeps its injured player from another request that week.
-export function blocksNewRequest(status: SubRequestStatus): boolean {
-  return !isIn(status, FREEING_STATUSES);
 }
 
 // A request queued again picks up where it stopped: with its lineup verified on ESPN, at the
