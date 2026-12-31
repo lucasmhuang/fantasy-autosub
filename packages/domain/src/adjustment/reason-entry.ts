@@ -16,18 +16,21 @@ const momentFormat = new Intl.DateTimeFormat("en-US", {
 
 // A request's entry in its side's adjustment reason, the same whether the worker writes it or
 // the commissioner types it in by hand, so neither repeats the other (composeReason skips an
-// entry already there): "Injury sub requested Tue, 10/27, 7:10 PM PT: Toumani Camara for Jaren
-// Jackson Jr., +5.1".
+// entry already there): "Sub requested Tue, 10/27, 7:10 PM PT: Toumani Camara for Jaren Jackson
+// Jr., +5.1".
 export function adjustmentReasonEntry(request: NamedRequest, deltaTenths: number): string {
-  return `${entryStart(request)}${formatTenths(deltaTenths, { signed: true })}`;
+  return `Sub ${entryMiddle(request)}${formatTenths(deltaTenths, { signed: true })}`;
 }
 
 type NamedRequest = { requestMoment: Date; injuredName: string; replacementName: string };
 
-// Everything in a request's entry but its amount.
-function entryStart(request: NamedRequest): string {
+// Entries on ESPN from before any starter could be swapped open with "Injury sub".
+const ENTRY_OPENINGS = ["Sub ", "Injury sub "];
+
+// A request's entry between its opening and its amount.
+function entryMiddle(request: NamedRequest): string {
   const moment = `${momentFormat.format(request.requestMoment)} PT`;
-  return `Injury sub requested ${moment}: ${request.replacementName} for ${request.injuredName}, `;
+  return `requested ${moment}: ${request.replacementName} for ${request.injuredName}, `;
 }
 
 const AMOUNT = /^[+-]?\d+\.\d$/;
@@ -35,10 +38,12 @@ const AMOUNT = /^[+-]?\d+\.\d$/;
 // This request's entry in a side's reason, at whatever amount it was written with; null when the
 // reason doesn't name the request. A side that already names it is never added to again.
 export function findRequestEntry(reason: string, request: NamedRequest): string | null {
-  const start = entryStart(request);
+  const starts = ENTRY_OPENINGS.map((opening) => `${opening}${entryMiddle(request)}`);
   const named = reason
     .split(ENTRY_SEPARATOR)
-    .find((entry) => entry.startsWith(start) && AMOUNT.test(entry.slice(start.length)));
+    .find((entry) =>
+      starts.some((start) => entry.startsWith(start) && AMOUNT.test(entry.slice(start.length)))
+    );
   return named ?? null;
 }
 
@@ -51,7 +56,7 @@ export function withoutRequestEntry(reason: string, request: NamedRequest): stri
     .join(ENTRY_SEPARATOR);
 }
 
-const ENTRY_AMOUNT = /^Injury sub requested .*, ([+-]?\d+\.\d)$/;
+const ENTRY_AMOUNT = /^(?:Injury sub|Sub) requested .*, ([+-]?\d+\.\d)$/;
 
 // The amount, in tenths, of an entry adjustmentReasonEntry wrote; null for any other text. Recovery
 // reads it from a write whose answer was lost, to complete the request with the amount written.

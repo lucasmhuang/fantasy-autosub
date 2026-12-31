@@ -2002,16 +2002,25 @@ describe("recovery", () => {
     }
   );
 
-  dbTest(
-    "never adds to a side whose reason already names the request, entered by hand at another amount",
-    async ({ database }) => {
+  dbTest.for([
+    { wording: "Sub requested" },
+    // As entries read before any starter could be swapped.
+    { wording: "Injury sub requested" },
+  ])(
+    'never adds to a side whose reason already names the request as "$wording", at another amount',
+    async ({ wording }, { database }) => {
       const setup = await setUp(database.connection);
       const requestId = await insertTatumRequest(setup, {
         lineupState: "verified",
         effectiveDay: 8,
       });
       const { request } = await detailOf(setup, requestId);
-      await setSide(setup, "team", -300, adjustmentReasonEntry(request, -300));
+      await setSide(
+        setup,
+        "team",
+        -300,
+        adjustmentReasonEntry(request, -300).replace("Sub requested", wording)
+      );
       const posted = setup.fake.posts.length;
 
       const result = await runExecutorPass(sendingContextFor(setup));

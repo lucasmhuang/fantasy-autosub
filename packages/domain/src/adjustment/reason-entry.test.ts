@@ -4,6 +4,7 @@ import {
   adjustmentReasonEntry,
   amountInReasonEntry,
   findRequestEntry,
+  withoutRequestEntry,
 } from "./reason-entry";
 
 const request = {
@@ -16,7 +17,7 @@ const request = {
 describe("adjustmentReasonEntry", () => {
   it("names the request's Pacific moment, the replacement for the starter, and the signed amount", () => {
     expect(adjustmentReasonEntry(request, 51)).toBe(
-      "Injury sub requested Tue, 10/27, 7:10 PM PT: Toumani Camara for Jaren Jackson Jr., +5.1"
+      "Sub requested Tue, 10/27, 7:10 PM PT: Toumani Camara for Jaren Jackson Jr., +5.1"
     );
   });
 
@@ -37,6 +38,12 @@ describe("amountInReasonEntry", () => {
     expect(amountInReasonEntry(adjustmentReasonEntry(request, -404))).toBe(-404);
   });
 
+  it("reads an entry written when every request was for an injury", () => {
+    expect(amountInReasonEntry(`Injury s${adjustmentReasonEntry(request, -404).slice(1)}`)).toBe(
+      -404
+    );
+  });
+
   it("finds no amount in a reason the app didn't write", () => {
     expect(amountInReasonEntry("LM: stat fix")).toBe(null);
   });
@@ -46,6 +53,15 @@ describe("findRequestEntry", () => {
   it("finds the request's entry in a side's reason, whatever amount it carries", () => {
     const entry = adjustmentReasonEntry(request, -300);
     expect(findRequestEntry(`LM: stat fix | ${entry}`, request)).toBe(entry);
+  });
+
+  it("finds and takes out an entry in the older wording, so it's never added to", () => {
+    const older = `Injury s${adjustmentReasonEntry(request, -300).slice(1)}`;
+    const reason = `LM: stat fix | ${older}`;
+
+    expect(older).toMatch(/^Injury sub requested Tue/);
+    expect(findRequestEntry(reason, request)).toBe(older);
+    expect(withoutRequestEntry(reason, request)).toBe("LM: stat fix");
   });
 
   it("finds nothing in a reason that names only another request", () => {
