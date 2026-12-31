@@ -12,12 +12,14 @@ import { type EmailFact, type EmailRecord, emailAmount, surname } from "./record
 
 // The amount an alert shows, and which amount it is (Revision 6 K): the filing's projection, the
 // amount the worker computed (a held or refused adjustment), or the settled final or override.
+// Null while an earlier swap leaves it unknown.
 export type AlertAmount = { tenths: number | null; kind: "projected" | "computed" | "settled" };
 
 type ReasonWithFacts =
   | "rearrangement"
   | "adjustment_held_rules"
   | "adjustment_changed"
+  | "adjustment_failed"
   | "expired"
   | "week_ended"
   | "next_week_full"
@@ -39,6 +41,8 @@ export type AlertSituation =
       rules: { first: string; more: number } | null;
     }
   | { kind: "review"; reason: "adjustment_changed"; nowTenths: number; thenTenths: number | null }
+  // The amount sent to ESPN; null when none was.
+  | { kind: "review"; reason: "adjustment_failed"; sentTenths: number | null }
   | { kind: "review"; reason: "expired"; hours: number }
   // ESPN's answer to the refused lineup change ("HTTP 409 TRAN_…"), when kept.
   | { kind: "review"; reason: "lineup_failed"; espnAnswer: string | null }
@@ -70,10 +74,6 @@ export type CommissionerAlertInput = {
   situation: AlertSituation;
 };
 
-function owed(amount: AlertAmount): number | null {
-  return amount.tenths === null || amount.tenths === 0 ? null : amount.tenths;
-}
-
 // The reason's one fact, shared with the queue and the detail (copy table 1, S2), or its pill
 // where the pill says it all. A changed adjustment's two amounts are the Adjustment row's.
 function reasonLine(
@@ -81,7 +81,7 @@ function reasonLine(
   input: CommissionerAlertInput
 ): string {
   const { reason } = situation;
-  const sent = owed(input.amount);
+  const sent = situation.reason === "adjustment_failed" ? situation.sentTenths : null;
   const fact =
     reason === "adjustment_changed"
       ? null
@@ -112,8 +112,9 @@ function adjustmentFact(input: CommissionerAlertInput): EmailFact {
       situation.thenTenths === null ? "" : `, ${emailAmount(situation.thenTenths)} when approved`;
     return { label: "Adjustment", value: `${emailAmount(situation.nowTenths)} now${then}` };
   }
-  const tenths = owed(amount);
-  if (tenths === null) return { label: "Adjustment", value: "None" };
+  const { tenths } = amount;
+  if (tenths === null) return { label: "Adjustment", value: "You set it" };
+  if (tenths === 0) return { label: "Adjustment", value: "None" };
   const askedOnly =
     situation.kind === "review" &&
     (situation.reason === "expired" || situation.reason === "week_ended");

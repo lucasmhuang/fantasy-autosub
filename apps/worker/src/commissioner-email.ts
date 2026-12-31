@@ -158,6 +158,15 @@ function otherMovesOf(detail: RequestDetail | null) {
   }));
 }
 
+// The amount of the adjustment last sent to ESPN; null when none was.
+const sentAdjustmentSchema = z.object({ finalTenths: z.number().int() });
+
+function sentAdjustmentOf(detail: RequestDetail | null): number | null {
+  const sent = detail?.events.findLast((event) => event.eventType === "adjustment_sent");
+  const parsed = sentAdjustmentSchema.safeParse(sent?.payload);
+  return parsed.success ? parsed.data.finalTenths : null;
+}
+
 // ESPN's answer to the lineup change it refused, kept on the write's event.
 function refusedLineupAnswerOf(detail: RequestDetail | null): string | null {
   const sent = detail?.events.findLast((event) => event.eventType === "lineup_sent");
@@ -183,6 +192,8 @@ function situationOf(request: SubRequestRecord, detail: RequestDetail | null): A
         thenTenths: recorded.approvedComputedTenths ?? request.approvedComputedTenths,
       };
     }
+    case "adjustment_failed":
+      return { kind: "review", reason, sentTenths: sentAdjustmentOf(detail) };
     case "expired":
       return { kind: "review", reason, hours: loadServerEnv().REQUEST_EXPIRY_HOURS };
     case "week_ended":

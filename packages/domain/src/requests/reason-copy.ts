@@ -93,7 +93,7 @@ export function commissionerReasonFact(reason: ReviewReason, facts: ReasonFacts)
     case "adjustment_failed":
       return facts.sent
         ? `Lineup done; ESPN refused the ${facts.sent} adjustment.`
-        : "Lineup done; ESPN refused the adjustment.";
+        : "Lineup done; no adjustment was posted.";
     case "adjustment_held_rules":
       return heldSentence(facts.mismatch);
     case "adjustment_changed":
@@ -151,7 +151,7 @@ export function managerReasonSentence(
     case "lineup_failed":
       return "ESPN refused the lineup change, so nothing changed.";
     case "adjustment_failed":
-      return "Your lineup is done on ESPN; ESPN refused the adjustment.";
+      return "Your lineup is done on ESPN; the adjustment isn't posted.";
     case "adjustment_held_rules":
       return "Your lineup is done on ESPN. The league's ESPN settings differ from InjurySub's, so the adjustment is held.";
     case "adjustment_changed":

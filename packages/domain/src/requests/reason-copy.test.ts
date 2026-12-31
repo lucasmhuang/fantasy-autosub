@@ -83,6 +83,8 @@ describe("commissionerReasonFact", () => {
     expect(commissionerReasonFact("adjustment_failed", { ...facts, sent: "−22.6" })).toContain(
       "−22.6"
     );
+    // Held or unsent, ESPN was never asked: only a refused write says it refused.
+    expect(commissionerReasonFact("adjustment_failed", facts)).not.toContain("refused");
     const changed = commissionerReasonFact("adjustment_changed", {
       ...facts,
       approved: "−18.0",

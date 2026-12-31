@@ -108,7 +108,16 @@ describe("the commissioner's alert", () => {
       },
       "(HTTP 409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE)",
     ],
-    ["a refused adjustment", { kind: "review", reason: "adjustment_failed" }, "−31.0"],
+    [
+      "a refused adjustment",
+      { kind: "review", reason: "adjustment_failed", sentTenths: -310 },
+      "ESPN refused the −31.0 adjustment",
+    ],
+    [
+      "an adjustment never sent",
+      { kind: "review", reason: "adjustment_failed", sentTenths: null },
+      "no adjustment was posted",
+    ],
     [
       "a held adjustment",
       {
@@ -164,7 +173,7 @@ describe("the commissioner's alert", () => {
       "Adjustment: −33.4 computed",
     ],
     ["settled", { amount: { tenths: 51, kind: "settled" } }, "Adjustment: +5.1"],
-    ["none owed", { amount: { tenths: null, kind: "projected" } }, "Adjustment: None"],
+    ["nobody knows yet", { amount: { tenths: null, kind: "projected" } }, "Adjustment: You set it"],
     ["none owed at zero", { amount: { tenths: 0, kind: "projected" } }, "Adjustment: None"],
   ])("labels an amount %s", async (_name, input, line) => {
     const email = await buildCommissionerOutboxEmail({ ...BASE, ...input });
@@ -174,7 +183,7 @@ describe("the commissioner's alert", () => {
   it("gives the approval deadline when no adjustment is owed", async () => {
     const email = await buildCommissionerOutboxEmail({
       ...BASE,
-      amount: { tenths: null, kind: "projected" },
+      amount: { tenths: 0, kind: "projected" },
     });
     expect(linesOf(email.body).slice(-2)).toEqual(["Adjustment: None", "Expires: Thu 4:02 AM PT"]);
   });
