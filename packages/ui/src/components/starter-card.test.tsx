@@ -40,6 +40,14 @@ describe("StarterCard", () => {
     expect(html.indexOf("Choose a replacement")).toBeGreaterThan(html.indexOf("</summary>"));
   });
 
+  it("shows that his row opens, and that his card's top closes it", () => {
+    const html = renderMarkup(<StarterCard {...SABONIS} />);
+    const [row = "", art = ""] = html.split('class="starter-art"');
+
+    expect(elementsWithClass(row, "opens")).toHaveLength(1);
+    expect(elementsWithClass(art, "closes")).toHaveLength(1);
+  });
+
   it("shows his points, his week by day with today marked, and both averages per game", () => {
     const html = renderMarkup(<StarterCard {...SABONIS} />);
 

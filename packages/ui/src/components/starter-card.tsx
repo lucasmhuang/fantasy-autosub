@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { BoardRow, type BoardRowProps } from "./board-row";
+import { Icon } from "./icon";
 import { type FaceImage, PlayerFace } from "./player-face";
 import { StatusPill } from "./status-pill";
 import { teamStyle } from "./team";
@@ -40,6 +41,7 @@ function StarterArt({ row, face, teamLine, points, pointsLabel }: StarterCardPro
   return (
     <div className="starter-art" style={teamStyle(row.team)}>
       <PlayerFace image={face} className="hs" />
+      <Icon name="chevron-down" size={18} className="closes" />
       <div className="copy">
         <div className="flex items-center gap-(--space-8)">
           <span className="out-slot">{row.slot}</span>
@@ -61,7 +63,7 @@ export function StarterCard(props: StarterCardProps) {
   return (
     <details className="starter">
       <summary>
-        <BoardRow {...row} />
+        <BoardRow {...row} opens />
         <StarterArt {...props} />
       </summary>
       <div className="starter-body">

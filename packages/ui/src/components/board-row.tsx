@@ -1,4 +1,5 @@
 import { cn } from "../lib/cn";
+import { Icon } from "./icon";
 import { type FaceImage, PlayerFace } from "./player-face";
 import { StatusPill } from "./status-pill";
 import { teamStyle } from "./team";
@@ -22,6 +23,8 @@ export type BoardRowProps = {
   weekPoints: string;
   gamesPlayed: number;
   gamesLeft: number;
+  // It opens his card in its place.
+  opens?: boolean;
 };
 
 // His games this week as dots: filled for played, hollow for left.
@@ -72,6 +75,7 @@ export function BoardRow({
   weekPoints,
   gamesPlayed,
   gamesLeft,
+  opens = false,
   ...meta
 }: BoardRowProps) {
   return (
@@ -89,7 +93,10 @@ export function BoardRow({
       </div>
       <div>
         <div className="row-pts">{weekPoints}</div>
-        <GamePips played={gamesPlayed} left={gamesLeft} />
+        <div className="row-under">
+          <GamePips played={gamesPlayed} left={gamesLeft} />
+          {opens && <Icon name="chevron-down" size={14} className="opens" />}
+        </div>
       </div>
     </div>
   );

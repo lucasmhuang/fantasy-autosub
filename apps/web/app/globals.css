@@ -272,7 +272,21 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-4);
-    margin-top: var(--space-8);
+    min-width: 0;
+  }
+  /* The dots, and the chevron of a row that opens; it costs the name and the game no width. */
+  .row-under {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    min-height: 14px;
+    margin-top: 5px;
+  }
+  .row-under .opens {
+    flex: none;
+    margin-right: -3px;
+    color: var(--text-meta);
   }
   .pip {
     width: 7px;
@@ -326,6 +340,14 @@
     right: -22px;
     bottom: 0;
     width: min(236px, 58vw);
+  }
+  /* The open card's top closes it: the row's chevron, turned up. */
+  .starter-art .closes {
+    position: absolute;
+    top: var(--space-14);
+    right: var(--space-14);
+    transform: rotate(180deg);
+    color: var(--text-2);
   }
   .starter-art .copy {
     position: relative;
@@ -381,17 +403,25 @@
     margin-bottom: var(--space-4);
     font-size: 11px;
   }
+  /* The condensed face, as in the week strip: "@UTAH" is wider than its cell in Inter. */
   .starter-week b {
-    font-size: 12px;
-    font-weight: 500;
+    font: 500 14px / 1.2 var(--font-display);
+    letter-spacing: 0;
+  }
+  @media (max-width: 359px) {
+    .starter-week {
+      gap: var(--space-2);
+    }
+    .starter-week b {
+      font-size: 12px;
+    }
   }
   .starter-week .is-counted {
     background: var(--surface-raised);
   }
   .starter-week .is-counted b {
     color: var(--text);
-    font-size: 13px;
-    font-weight: 650;
+    font-weight: 600;
   }
   .starter-week .is-to-come b {
     color: var(--text-2);

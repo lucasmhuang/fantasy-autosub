@@ -43,6 +43,11 @@ describe("BoardRow", () => {
     expect(elementsWithClass(none, "pips")).toEqual([]);
   });
 
+  it("shows a chevron only on a row that opens", () => {
+    expect(elementsWithClass(renderMarkup(<BoardRow {...CURRY} opens />), "opens")).toHaveLength(1);
+    expect(elementsWithClass(renderMarkup(<BoardRow {...CURRY} />), "opens")).toEqual([]);
+  });
+
   it("puts the live dot first, then Day-to-day, and dims a bench row", () => {
     const html = renderMarkup(<BoardRow {...CURRY} live dayToDay bench />);
 
