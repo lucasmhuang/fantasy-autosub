@@ -93,6 +93,12 @@ describe("BoardRowGap", () => {
     expect(textOf(html)).toBe("CJoel EmbiidOUT82.1");
   });
 
+  it("says no status for an empty slot", () => {
+    const html = renderMarkup(<BoardRowGap slot="C" name="Empty" weekPoints="" empty />);
+
+    expect(textOf(html)).toBe("CEmpty");
+  });
+
   it("makes a suspended starter's gap amber, labelled Suspended", () => {
     const html = renderMarkup(
       <BoardRowGap slot="C" name="Joel Embiid" weekPoints="82.1" suspended />

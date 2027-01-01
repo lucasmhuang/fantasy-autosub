@@ -100,16 +100,25 @@ export type BoardRowGapProps = {
   name: string;
   weekPoints: string;
   suspended?: boolean;
+  // No one is in the slot.
+  empty?: boolean;
 };
 
-// The OUT (or suspended) starter's place in the list, while his card sits above it.
-export function BoardRowGap({ slot, name, weekPoints, suspended = false }: BoardRowGapProps) {
+// The OUT (or suspended) starter's place in the list, while his card sits above it; or a slot with
+// no one in it.
+export function BoardRowGap({
+  slot,
+  name,
+  weekPoints,
+  suspended = false,
+  empty = false,
+}: BoardRowGapProps) {
   return (
     <div className={cn("row-gap", suspended && "is-susp")}>
       <div className="row-slot">{slot}</div>
       <div className="min-w-0">
         <div className="row-name ellipsis">{name}</div>
-        <div className="row-meta">{suspended ? "Suspended" : "OUT"}</div>
+        {!empty && <div className="row-meta">{suspended ? "Suspended" : "OUT"}</div>}
       </div>
       <div className="row-pts">{weekPoints}</div>
     </div>

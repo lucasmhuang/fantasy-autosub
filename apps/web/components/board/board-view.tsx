@@ -406,6 +406,7 @@ function Roster({ board, context }: { board: Found; context: Context }) {
                 slot={row.slot}
                 name="Empty"
                 weekPoints=""
+                empty
               />
             ) : (
               <BoardRow
@@ -437,7 +438,7 @@ function StarterRow(props: {
   const { row, starter, board, context } = props;
   const { player } = row;
   if (player === null || starter === undefined) {
-    return <BoardRowGap slot={row.slot} name="Empty" weekPoints="" />;
+    return <BoardRowGap slot={row.slot} name="Empty" weekPoints="" empty />;
   }
   if (props.carded) {
     return (
