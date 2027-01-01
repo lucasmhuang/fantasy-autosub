@@ -31,6 +31,7 @@ export * from "./requests/preflight";
 export * from "./requests/proving";
 export * from "./requests/reason-copy";
 export * from "./requests/routing";
+export * from "./requests/swap-value";
 export * from "./scoring/formula";
 export * from "./time/display";
 export * from "./time/pacific";

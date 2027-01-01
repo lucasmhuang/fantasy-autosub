@@ -23,6 +23,7 @@ const starter: BoardStarter = {
     turnovers: 0,
   },
   forfeitTenths: 465,
+  keeping: null,
   days: [],
   gamesPlayed: 1,
   weekPoints: 82.1,
@@ -60,6 +61,7 @@ const option: BoardOption = {
   upcomingGames: [],
   weekPoints: 0,
   seasonAveragePoints: 13.9,
+  value: { worth: null, gain: null },
   lineup: null,
 };
 

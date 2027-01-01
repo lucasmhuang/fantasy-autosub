@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderMarkup } from "../test-support";
 import { BoardRow } from "./board-row";
 import { CardStage } from "./card-stage";
-import { OptionCard } from "./option-card";
+import { OptionRow } from "./option-row";
 import { OutCard } from "./out-card";
 import { PlayerCard } from "./player-card";
 
@@ -38,16 +38,15 @@ describe("the cards", () => {
       >
         x
       </OutCard>,
-      <OptionCard
+      <OptionRow
         key="option"
         name="Naz Reid"
         team="MIN"
-        positions="C"
         face={face}
-        average="31.2"
-        gamesLeft="3"
-        gameDays="Wed"
-        next="Wed"
+        meta="MIN · C · avg 31.2"
+        bar={{ share: 0.9, keeping: 0.5 }}
+        games="3 games left · Wed"
+        gain={{ text: "+12", better: true }}
         href="/c"
         label="Naz Reid, ready now"
       />,

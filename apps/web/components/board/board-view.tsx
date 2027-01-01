@@ -258,10 +258,10 @@ function DeskOptions({ board, context }: { board: Found; context: Context }) {
         <OptionGroups
           injuredId={starter.playerId}
           options={starter.options}
+          keeping={starter.keeping}
           route={board.readyRoute}
           commissioner={context.commissioner}
           zone={context.zone}
-          grid="grid2 is-wide"
         />
       </div>
     </div>
@@ -476,7 +476,7 @@ function StarterAction(props: { board: Found; starter: BoardStarter; context: Co
   return (
     <>
       <ChooseButton playerId={starter.playerId} />
-      <p className="starter-cost">{swapCost(starter.forfeitTenths)}</p>
+      <p className="starter-cost">{swapCost(starter)}</p>
     </>
   );
 }

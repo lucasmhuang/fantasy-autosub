@@ -19,8 +19,8 @@ import {
   noOptionLines,
   noTeamCopy,
 } from "./board-copy";
-import { surname } from "./option-copy";
-import { OptionCardFor, OptionGroups } from "./option-groups";
+import { keepingSentence, surname } from "./option-copy";
+import { OptionGroups, OptionRowFor } from "./option-groups";
 
 export type ChooseViewProps =
   | {
@@ -55,12 +55,19 @@ export function ChooseView(props: ChooseViewProps) {
   if (props.state === "unread") return <ChooseUnread {...props} />;
   const { starter, zone } = props;
   const commissioner = commissionerWord(props.commissionerName);
+  const keeping = keepingSentence(starter.keeping);
   const notValid = starter.options.filter((each) => each.status === "not_valid");
   const offered = starter.options.length - notValid.length;
   return (
     <div className="page single flow">
       {backToTeam}
       <ChooseHead starter={starter} />
+      {offered > 0 && keeping !== null && (
+        <p className="keeping">
+          <span className="worth-key" aria-hidden="true" />
+          {keeping}
+        </p>
+      )}
       {offered === 0 && (
         <section className="stack-12">
           <Note kind="stop">{noOptionLines(surname(starter.name), commissioner)[0]}</Note>
@@ -72,10 +79,10 @@ export function ChooseView(props: ChooseViewProps) {
       <OptionGroups
         injuredId={starter.playerId}
         options={starter.options}
+        keeping={starter.keeping}
         route={props.route}
         commissioner={commissioner}
         zone={zone}
-        grid="grid2 is-wide"
       />
       {notValid.length > 0 && (
         <details aria-label="Not valid">
@@ -87,11 +94,12 @@ export function ChooseView(props: ChooseViewProps) {
             </span>
             <Icon name="chevron-down" size={18} className="ico" />
           </summary>
-          <div className="grid2 is-wide mt-(--space-10)">
+          <div className="stack-8 mt-(--space-10)">
             {notValid.map((option) => (
-              <OptionCardFor
+              <OptionRowFor
                 key={option.playerId}
                 option={option}
+                bar={null}
                 injuredId={starter.playerId}
                 route={props.route}
                 commissioner={commissioner}

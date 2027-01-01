@@ -819,6 +819,32 @@ describe("loadTeamBoard: the roster", () => {
     }
   );
 
+  webDbTest(
+    "ranks a starter's options best first by season averages, one with none last, as his card says",
+    async () => {
+      const unrated: ReadChange = (read) => ({
+        ...read,
+        players: read.players.map((each) =>
+          each.playerId === FEARS ? { ...each, seasonAveragePoints: null } : each
+        ),
+      });
+      scripted("one-out-starter", both(withLine(TATUM, 7, 40.4, true), unrated));
+
+      const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), TATUM);
+
+      const average = tatum.seasonAveragePoints ?? 0;
+      const keeping = 40.4 + tatum.gamesLeft * average;
+      expect(average).toBeGreaterThan(0);
+      expect(tatum.keeping?.total).toBeCloseTo(keeping);
+      const worths = tatum.options.map(({ value }) => value.worth);
+      expect(worths.at(-1)).toBeNull();
+      const known = worths.slice(0, -1).map(Number);
+      expect(known).toEqual([...known].sort((a, b) => b - a));
+      const [best] = tatum.options;
+      expect(best?.value.gain).toBeCloseTo((best?.value.worth ?? 0) - keeping);
+    }
+  );
+
   webDbTest("gives a starter's week by day: what counted, what didn't, what's left", async () => {
     const counted = withLine(LILLARD, 7, 20.5, false);
     scripted("one-out-starter", counted);

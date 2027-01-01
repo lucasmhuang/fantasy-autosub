@@ -160,12 +160,17 @@ export function starterFacts(
   ];
 }
 
-// Under the card's button: what the swap costs him.
-export function swapCost(forfeitTenths: number | null): string {
+// Under the card's button: what the swap costs him, and what keeping him is worth by season
+// averages while he has games left.
+export function swapCost(starter: Pick<BoardStarter, "forfeitTenths" | "keeping">): string {
+  const { forfeitTenths, keeping } = starter;
   if (forfeitTenths === null) return "An earlier swap leaves what he forfeits unknown.";
-  return forfeitTenths === 0
-    ? "Swapping him forfeits nothing."
-    : `Swapping him forfeits ${points(forfeitTenths / 10)}.`;
+  const cost = forfeitTenths === 0 ? "nothing" : points(forfeitTenths / 10);
+  const kept =
+    keeping === null || keeping.gamesLeft === 0
+      ? ""
+      : ` By season averages, keeping him is worth about ${Math.round(keeping.total)}.`;
+  return `Swapping him forfeits ${cost}.${kept}`;
 }
 
 // An adjustment, signed with a real minus, or a dash with none.

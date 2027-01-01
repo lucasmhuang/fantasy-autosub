@@ -53,6 +53,7 @@ const option = (fields: Partial<BoardOption> = {}): BoardOption => ({
   upcomingGames: [game({ opponent: "DAL" })],
   weekPoints: 0,
   seasonAveragePoints: 24.1,
+  value: { worth: null, gain: null },
   lineup: null,
   ...fields,
 });
@@ -75,6 +76,7 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
     turnovers: 3,
   },
   forfeitTenths: 465,
+  keeping: null,
   days: [
     { scoringPeriodId: 7, date: "2026-10-26", countedTenths: 465, played: true, game: null },
     { scoringPeriodId: 8, date: "2026-10-27", countedTenths: null, played: false, game: game() },

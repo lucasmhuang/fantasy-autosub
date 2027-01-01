@@ -431,6 +431,121 @@
     text-align: center;
     color: var(--text-2);
   }
+  /* One bench player on Choose: his face, what he's worth, and what that is against keeping the
+     starter, marked on every row's bar. */
+  .orow {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr) auto;
+    column-gap: var(--space-12);
+    align-items: center;
+    min-height: 92px;
+    padding-right: var(--space-14);
+    border-radius: var(--radius-14);
+    overflow: hidden;
+    color: var(--text);
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--team, var(--surface-raised)) 45%, var(--surface)),
+      var(--surface) 42%
+    );
+  }
+  a.orow:hover {
+    color: var(--text);
+    box-shadow: var(--shadow-hover);
+  }
+  a.orow:active {
+    transform: scale(0.97);
+  }
+  .orow.is-not-valid .orow-face {
+    opacity: var(--opacity-not-valid);
+    filter: grayscale(0.6);
+  }
+  .orow-face {
+    position: relative;
+    align-self: stretch;
+    min-height: 92px;
+  }
+  .orow-face .hs {
+    position: absolute;
+    left: -14px;
+    bottom: 0;
+    width: 92px;
+  }
+  .orow-body {
+    padding: var(--space-10) 0;
+  }
+  .orow-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .orow-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-meta);
+  }
+  .orow .live {
+    background: var(--text-faint);
+  }
+  .orow-gain {
+    text-align: right;
+  }
+  .orow-gain b {
+    font: 600 24px / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-meta);
+  }
+  .orow-gain.is-better b {
+    color: var(--ok);
+  }
+  .orow-gain span {
+    display: block;
+    margin-top: var(--space-4);
+    font-size: 11px;
+    color: var(--text-meta);
+  }
+  .orow-notes {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding-bottom: var(--space-12);
+  }
+  .worth {
+    position: relative;
+    height: 5px;
+    margin: var(--space-8) 0 var(--space-6);
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .worth-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 3px;
+    background: var(--text-2);
+  }
+  .worth-mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--wait);
+  }
+  /* What the mark on the bars is, beside the sentence that gives it. */
+  .keeping {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .worth-key {
+    display: inline-block;
+    width: 2px;
+    height: 11px;
+    margin-right: var(--space-6);
+    vertical-align: -1px;
+    background: var(--wait);
+  }
   /* A starter who isn't OUT or suspended on Choose: his team's colour and no stamp. */
   .thumb.is-playing {
     background: linear-gradient(
@@ -582,9 +697,6 @@
     }
     .t-forfeit {
       font-size: 72px;
-    }
-    .grid2.is-wide {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .page.single {
       max-width: 760px;

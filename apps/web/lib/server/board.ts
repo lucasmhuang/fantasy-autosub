@@ -16,12 +16,16 @@ import {
   isAfterFinalGame,
   isMatchupWeekOver,
   isPlayoffPeriod,
+  type KeepingValue,
+  keepingValue,
   type LineupEdit,
   planLineupEdit,
   playerDayPoints,
   type ReplacementOption,
   requestAmountTenths,
   type SubRequestStatus,
+  type SwapValue,
+  swapValue,
   writeGateFor,
 } from "@injurysub/domain";
 import {
@@ -74,6 +78,8 @@ export type BoardOption = {
   upcomingGames: ProGame[];
   weekPoints: number;
   seasonAveragePoints: number | null;
+  // What he's worth by season averages, and against keeping the starter.
+  value: SwapValue;
   lineup: BoardLineupSlot[] | null;
 };
 
@@ -115,6 +121,8 @@ export type BoardStarter = {
   // What a substitution would cost him: what he counted for this week, today's points included
   // (behaviors D1, OQ26); null while an earlier swap leaves it unknown.
   forfeitTenths: number | null;
+  // What keeping him is worth by season averages; null when it can't be told.
+  keeping: KeepingValue | null;
   days: StarterDay[];
   // His games this week with a line, whatever his slot, and what he scored in them.
   gamesPlayed: number;
@@ -583,10 +591,17 @@ function starterOf(
 ): BoardStarter {
   const { playerId } = player;
   const request = context.requestsByInjured.get(playerId) ?? null;
-  const options = request === null ? optionsFor(context, player) : [];
-  const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
   const outlook = context.outlooks.get(playerId);
   const toCome = gamesToCome(context, outlook);
+  const forfeitTenths = forfeitOf(context, playerId);
+  const keeping = keepingValue({
+    countedTenths: forfeitTenths,
+    seasonAverage: outlook?.seasonAveragePoints ?? null,
+    gamesLeft: toCome.length,
+    designation: player.designation.status,
+  });
+  const options = request === null ? optionsFor(context, player, keeping) : [];
+  const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
   const lines = linesOf(context.read, playerId);
   return {
     ...describePlayer(context, player),
@@ -594,7 +609,8 @@ function starterOf(
     slot,
     designation: player.designation.status,
     weekToDate: lines.reduce(addLines, NO_LINE),
-    forfeitTenths: forfeitOf(context, playerId),
+    forfeitTenths,
+    keeping,
     days: starterDays(context, playerId, toCome),
     gamesPlayed: lines.length,
     weekPoints: weekPointsOf(context.read, playerId),
@@ -669,7 +685,12 @@ function requestOf(request: SubRequestRecord): BoardRequest {
   };
 }
 
-function optionsFor(context: BoardContext, injured: LineupPlayer): BoardOption[] {
+// Ready options first, each group's best first; one with no season average last.
+function optionsFor(
+  context: BoardContext,
+  injured: LineupPlayer,
+  keeping: KeepingValue | null
+): BoardOption[] {
   const result = classifyReplacementOptions({
     lineup: context.read.lineup,
     injuredPlayerId: injured.playerId,
@@ -682,15 +703,20 @@ function optionsFor(context: BoardContext, injured: LineupPlayer): BoardOption[]
     )
   );
   return result.options
-    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!))
-    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!, keeping))
+    .sort(
+      (a, b) =>
+        STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+        (b.value.worth ?? Number.MIN_SAFE_INTEGER) - (a.value.worth ?? Number.MIN_SAFE_INTEGER)
+    );
 }
 
 function optionOf(
   context: BoardContext,
   injured: LineupPlayer,
   option: ReplacementOption,
-  player: LineupPlayer
+  player: LineupPlayer,
+  keeping: KeepingValue | null
 ): BoardOption {
   const outlook = context.outlooks.get(player.playerId);
   const edit = planLineupEdit({
@@ -712,6 +738,10 @@ function optionOf(
     upcomingGames: toCome,
     weekPoints: weekPointsOf(context.read, player.playerId),
     seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
+    value: swapValue(
+      { seasonAverage: outlook?.seasonAveragePoints ?? null, gamesLeft: toCome.length },
+      keeping
+    ),
     lineup:
       option.kind === "invalid"
         ? null
