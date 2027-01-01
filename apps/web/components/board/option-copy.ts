@@ -87,13 +87,17 @@ export function optionMeta(option: BoardOption): string {
   return `${option.proTeam} · ${option.position} · avg ${pointsOrDash(option.seasonAveragePoints)}`;
 }
 
+// "3 games left", or that his last is on: what's left of it can still count.
+export function gamesLeftText(option: Pick<BoardOption, "gamesLeft" | "gameState">): string {
+  if (option.gamesLeft > 0) return `${gamesText(option.gamesLeft)} left`;
+  return option.gameState?.phase === "live" ? "playing now" : "no games left";
+}
+
 // "3 games left · Fri, Sat, Sun", after his game's state while it's on.
 export function optionGames(option: BoardOption, zone: string): { text: string; live: boolean } {
   const { text, live } = gameText(option, zone);
-  const left =
-    option.gamesLeft === 0
-      ? "No games left"
-      : `${gamesText(option.gamesLeft)} left · ${gameDays(option.upcomingGames, zone)}`;
+  if (option.gamesLeft === 0) return { text: live ? text : "No games left", live };
+  const left = `${gamesLeftText(option)} · ${gameDays(option.upcomingGames, zone)}`;
   return { text: live ? `${text} · ${left}` : left, live };
 }
 

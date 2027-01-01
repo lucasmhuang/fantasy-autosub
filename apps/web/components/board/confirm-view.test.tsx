@@ -136,6 +136,44 @@ describe("ConfirmView", () => {
     ).toBe(plays);
   });
 
+  it("still says it while his last game is on, and not once it's over", () => {
+    const at = { homeProTeamId: 13, awayProTeamId: 22, tip: "2026-10-28T03:00:00.000Z", period: 2 };
+    const last = (phase: "live" | "final") =>
+      textOf(
+        render({
+          starter: {
+            ...{ ...starter, designation: "ACTIVE" as const, gamesLeft: 0 },
+            gameState: { ...at, phase },
+          },
+        })
+      );
+
+    expect(last("live")).toContain("Lillard can still play this week");
+    expect(last("final")).not.toContain("can still play");
+  });
+
+  it("says today's points come off with the lineup change, where the adjustment leaves them out", () => {
+    const today = { scoringPeriodId: view().week.today, date: "2026-10-27", points: 20 };
+    const sentence =
+      "Lillard's 20.0 today comes off with the lineup change, so it isn't in the adjustment.";
+
+    expect(textOf(render({ starter: { ...starter, startingDays: [today] } }))).toContain(sentence);
+    expect(textOf(render({ starter: { ...starter, startingDays: [] } }))).not.toContain(
+      "comes off with the lineup change"
+    );
+  });
+
+  it("says a replacement in his last game is playing now, not that he has no games left", () => {
+    const gameState = {
+      ...{ homeProTeamId: 3, awayProTeamId: 6, tip: "2026-10-28T00:00:00.000Z" },
+      ...{ phase: "live" as const, period: 2 },
+    };
+    const text = textOf(render({ option: { ...option, gamesLeft: 0, gameState } }));
+
+    expect(text).toContain("G · playing now");
+    expect(text).not.toContain("0 games left");
+  });
+
   it("doesn't say he can still play once he has no games left", () => {
     const html = render({ starter: { ...starter, designation: "ACTIVE", gamesLeft: 0 } });
 

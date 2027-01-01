@@ -181,6 +181,11 @@ describe("what an option is worth", () => {
       text: "Live, Q3 vs BOS · 1 game left · Fri",
       live: true,
     });
+    // His last game: what's left of it can still count.
+    expect(optionGames(option({ ...playing, gamesLeft: 0, upcomingGames: [] }), PT)).toEqual({
+      text: "Live, Q3 vs BOS",
+      live: true,
+    });
     expect(optionGames(option({ gamesLeft: 0 }), PT)).toEqual({
       text: "No games left",
       live: false,

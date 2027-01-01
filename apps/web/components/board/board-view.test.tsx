@@ -124,7 +124,6 @@ const row = (
     weekPoints: 12.5,
     gamesPlayed: 1,
     gamesLeft: 2,
-    seasonAveragePoints: 20.2,
     ...fields,
   },
 });

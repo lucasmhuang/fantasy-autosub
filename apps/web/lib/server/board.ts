@@ -189,7 +189,6 @@ export type BoardRosterPlayer = {
   weekPoints: number | null;
   gamesPlayed: number;
   gamesLeft: number;
-  seasonAveragePoints: number | null;
 };
 
 export type BoardRosterRow = { slot: string; player: BoardRosterPlayer | null };
@@ -386,7 +385,9 @@ export async function readTeamWeek(teamId: number): Promise<TeamWeekRead | EspnU
 
 // Today's NBA games by team, from ESPN's NBA schedule (M1), asked once and only when someone on the
 // team plays today. Unread, the board shows tip times (FM-BOARD-9).
-async function readTodaysGameStates(read: TeamWeekRead): Promise<ReadonlyMap<number, GameState>> {
+export async function readTodaysGameStates(
+  read: TeamWeekRead
+): Promise<ReadonlyMap<number, GameState>> {
   const today = read.week.todayScoringPeriodId;
   const playsToday = read.players.some((player) =>
     player.weekGames.some((game) => game.scoringPeriodId === today)
@@ -556,7 +557,6 @@ function rosterPlayerOf(
     weekPoints,
     gamesPlayed: linesOf(context.read, player.playerId).length,
     gamesLeft: gamesToCome(context, outlook).length,
-    seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
   };
 }
 

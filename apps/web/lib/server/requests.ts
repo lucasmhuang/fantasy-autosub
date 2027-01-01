@@ -49,10 +49,11 @@ import {
   type BoardWeek,
   buildTeamBoard,
   type EspnUnavailable,
+  type FoundBoard,
   type ReadyRoute,
   readTeamWeek,
+  readTodaysGameStates,
   readyRouteFor,
-  type TeamSwaps,
 } from "./board";
 import { getWebDatabaseConnection } from "./db";
 import { getWebEspn } from "./espn";
@@ -698,7 +699,7 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
   if (isMatchupWeekOver(read.week)) return { status: "season_over" };
   try {
     const { db } = getWebDatabaseConnection();
-    const [requests, earlier, settings] = await Promise.all([
+    const [requests, earlier, settings, gameStates] = await Promise.all([
       listActiveTeamRequests(db, {
         season: read.meta.season,
         matchupPeriodId: read.week.matchupPeriodId,
@@ -706,8 +707,10 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
       }),
       earlierSwapsBefore(db, read, new Date()),
       readLeagueSettings(db),
+      readTodaysGameStates(read),
     ]);
-    return await confirmationFrom(read, { requests, earlier }, settings, input);
+    const board = buildTeamBoard(read, { requests, earlier }, true, gameStates);
+    return await confirmationFrom(read, board, earlier, settings, input);
   } catch (error) {
     if (!isDatabaseQueryError(error)) throw error;
     getWebLogger().error("web.requests.database_failed", undefined, {
@@ -720,11 +723,11 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
 
 async function confirmationFrom(
   read: TeamWeekRead,
-  records: TeamSwaps,
+  board: FoundBoard,
+  earlier: readonly EarlierSwapRecord[],
   settings: LeagueSettings,
   ask: ConfirmationAsk
 ): Promise<ConfirmationView> {
-  const board = buildTeamBoard(read, records, true);
   const starter = board.starters.find((each) => each.playerId === ask.injuredId);
   if (starter === undefined) return { status: "not_offered" };
   if (starter.request !== null) {
@@ -742,7 +745,7 @@ async function confirmationFrom(
     route: readyRouteFor(board, settings),
     starter,
     option,
-    ...projectionView(read, ask, records.earlier),
+    ...projectionView(read, ask, earlier),
     rulesHeld: await rulesDiffer(),
     idempotencyKey: randomUUID(),
     editShown: option.edit === null ? "" : editDigest(option.edit.items),

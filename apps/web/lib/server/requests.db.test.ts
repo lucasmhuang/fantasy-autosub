@@ -71,6 +71,30 @@ describe("loadConfirmation", () => {
     }
   );
 
+  // As the board does, so Choose and Confirm count the same games left.
+  webDbTest("counts out a game he sat out once it's over", async () => {
+    const espn = createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" });
+    const gamesLeftWith = async (phase: "scheduled" | "final") => {
+      const tip = "2026-10-28T03:00:00.000Z";
+      const game = { homeProTeamId: 13, awayProTeamId: 22, tip, phase, period: 4 };
+      setWebEspn({
+        ...espn,
+        getGameStates: async (scoringPeriodId) => ({
+          meta: { source: "live", readAt: "2026-10-28T06:00:00.000Z" },
+          scoringPeriodId,
+          games: [game],
+        }),
+      });
+      const view = await loadConfirmation(ask);
+      return view.status === "confirm" ? view.starter.gamesLeft : null;
+    };
+
+    const before = await gamesLeftWith("scheduled");
+
+    expect(before).toBeGreaterThan(0);
+    expect(await gamesLeftWith("final")).toBe((before ?? 0) - 1);
+  });
+
   // R3: the summary only reads, so leaving it records nothing.
   webDbTest("records nothing while showing the summary", async ({ database }) => {
     const { db } = database.connection;

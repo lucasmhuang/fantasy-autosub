@@ -26,7 +26,7 @@ import {
   weekStrip,
 } from "./confirm-copy";
 import { ConfirmSubmit } from "./confirm-submit";
-import { surname } from "./option-copy";
+import { gamesLeftText, surname } from "./option-copy";
 
 export type Confirmable = Extract<ConfirmationView, { status: "confirm" }>;
 
@@ -84,6 +84,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
           }))}
         />
       )}
+      <PointsToday view={view} />
       <Adjustment view={view} commissioner={commissioner} />
       <section className="after" aria-labelledby="h-after">
         <SectionHeader id="h-after">After you confirm</SectionHeader>
@@ -160,7 +161,7 @@ function SwapPair({ view }: { view: Confirmable }) {
               option.seasonAveragePoints === null ? "—" : option.seasonAveragePoints.toFixed(1)
             }
             numberLabel="Season avg"
-            fact={`${into}${incomingLogo === null ? ` · ${option.proTeam}` : ""} · ${option.gamesLeft} ${option.gamesLeft === 1 ? "game" : "games"} left`}
+            fact={`${into}${incomingLogo === null ? ` · ${option.proTeam}` : ""} · ${gamesLeftText(option)}`}
           />
         </Foil>
       </div>
@@ -185,10 +186,24 @@ function EspnDayNotice({ view, zone, now }: { view: Confirmable; zone: string; n
 
 // A starter who isn't OUT or suspended can still play this week: said before the tap.
 function StillPlays({ starter }: Pick<Confirmable, "starter">) {
-  if (FINISHES[starter.designation] !== undefined || starter.gamesLeft === 0) return null;
+  if (FINISHES[starter.designation] !== undefined) return null;
+  if (starter.gamesLeft === 0 && starter.gameState?.phase !== "live") return null;
   return (
     <Notice tone="taken">
       {`${surname(starter.name)} can still play this week, and those points won't count.`}
+    </Notice>
+  );
+}
+
+// ESPN takes a starter's points from today off with the lineup change, so the adjustment leaves
+// them out and comes to less than he forfeits.
+function PointsToday({ view }: { view: Confirmable }) {
+  const { starter, week } = view;
+  const today = starter.startingDays.find((day) => day.scoringPeriodId === week.today);
+  if (view.unknownEarlier !== null || today === undefined || today.points === 0) return null;
+  return (
+    <Notice tone="info">
+      {`${surname(starter.name)}'s ${points(today.points)} today comes off with the lineup change, so it isn't in the adjustment.`}
     </Notice>
   );
 }

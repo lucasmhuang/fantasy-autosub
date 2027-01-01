@@ -781,7 +781,6 @@ describe("loadTeamBoard: the roster", () => {
       expect(edey).toMatchObject({
         name: "Zach Edey",
         weekPoints: 12.5,
-        seasonAveragePoints: edeyOutlook?.seasonAveragePoints,
         nextGame: edeyOutlook?.nextGame,
         todaysGame: null,
         gameState: null,
