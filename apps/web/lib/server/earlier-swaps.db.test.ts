@@ -104,7 +104,9 @@ async function automationOnForTeam1(db: DatabaseExecutor) {
 async function lillardsCard() {
   const board = await loadTeamBoard({ teamId: 1, revealAll: true });
   if (board.status !== "board") throw new Error(`expected a board, got ${board.status}`);
-  return board.outStarters.find((starter) => starter.playerId === LILLARD);
+  const card = board.starters.find((starter) => starter.playerId === LILLARD);
+  const row = board.roster.starters.find(({ player }) => player?.playerId === LILLARD);
+  return { ...card, rowPoints: row?.player?.weekPoints };
 }
 
 async function act(
@@ -140,7 +142,9 @@ describe("a starter who came in through an earlier swap", () => {
     await automationOnForTeam1(db);
     await insertLillardCameIn(db);
 
-    expect((await lillardsCard())?.forfeitTenths).toBe(COUNTED);
+    const card = await lillardsCard();
+    expect(card).toMatchObject({ forfeitTenths: COUNTED, rowPoints: COUNTED / 10 });
+    expect(card.days?.[0]).toMatchObject({ scoringPeriodId: 7, countedTenths: COUNTED });
     const confirmation = await loadConfirmation(ask);
     expect(confirmation).toMatchObject({
       unknownEarlier: null,
@@ -164,7 +168,7 @@ describe("a starter who came in through an earlier swap", () => {
     const { requestId } = filed;
     expect(await rowOf(db, requestId)).toMatchObject({ projectedAdjustmentTenths: OWED });
     // His card still says what the request takes off, his own request not among the earlier ones.
-    expect((await lillardsCard())?.forfeitTenths).toBe(COUNTED);
+    expect((await lillardsCard()).forfeitTenths).toBe(COUNTED);
     expect(await loadRequestDetail({ requestId })).toMatchObject({
       approval: { action: "approve", computedTenths: OWED },
       adjustment: { computedTenths: OWED },
@@ -187,7 +191,7 @@ describe("a starter who came in through an earlier swap", () => {
         settled: false,
       };
 
-      expect((await lillardsCard())?.forfeitTenths).toBeNull();
+      expect((await lillardsCard()).forfeitTenths).toBeNull();
       expect(await loadConfirmation(ask)).toMatchObject({
         projection: null,
         unknownEarlier: earlier,

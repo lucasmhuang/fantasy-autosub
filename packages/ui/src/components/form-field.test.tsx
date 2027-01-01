@@ -150,7 +150,8 @@ const row = (name: string) => ({
   team: "PHI",
   meta: "PHI · C · ESPN: OUT",
   weekPoints: "82.1",
-  average: "30.2",
+  gamesPlayed: 1,
+  gamesLeft: 2,
 });
 
 describe("PickRows", () => {

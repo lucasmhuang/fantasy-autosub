@@ -11,13 +11,14 @@ import {
 } from "@injurysub/db";
 import {
   classifyReplacementOptions,
-  forfeitedTenths,
+  countedByDay,
   inFlightRequestNaming,
   isAfterFinalGame,
   isMatchupWeekOver,
   isPlayoffPeriod,
   type LineupEdit,
   planLineupEdit,
+  playerDayPoints,
   type ReplacementOption,
   requestAmountTenths,
   type SubRequestStatus,
@@ -69,7 +70,7 @@ export type BoardOption = {
   gamesLeft: number;
   todaysGame: ProGame | null;
   nextGame: ProGame | null;
-  // His NBA team's games this week from today on, and his fantasy points this week so far.
+  // His games left this week, and his fantasy points this week so far.
   upcomingGames: ProGame[];
   weekPoints: number;
   seasonAveragePoints: number | null;
@@ -86,6 +87,16 @@ export type BoardRequest = {
   amountTenths: number | null;
 };
 
+// A day of a starter's week: the points it counted for the team (null with none), whether he has a
+// line that day, whatever his slot, and his game still to come.
+export type StarterDay = {
+  scoringPeriodId: number;
+  date: string | null;
+  countedTenths: number | null;
+  played: boolean;
+  game: ProGame | null;
+};
+
 // A day he started and played, by ESPN's day and its calendar date, with his points that day.
 export type StartingDay = { scoringPeriodId: number; date: string | null; points: number };
 
@@ -98,12 +109,18 @@ export type BoardStarter = {
   position: string;
   gameState: GameState | null;
   slot: string;
-  designation: "OUT" | "SUSPENSION";
+  designation: PlayerDesignation["status"];
   // His lines this matchup week, today's live one included, whatever his slot.
   weekToDate: DayLine;
   // What a substitution would cost him: what he counted for this week, today's points included
   // (behaviors D1, OQ26); null while an earlier swap leaves it unknown.
   forfeitTenths: number | null;
+  days: StarterDay[];
+  // His games this week with a line, whatever his slot, and what he scored in them.
+  gamesPlayed: number;
+  weekPoints: number;
+  gamesLeft: number;
+  seasonAveragePoints: number | null;
   // His NBA team's game today, and its next game from today on.
   todaysGame: ProGame | null;
   nextGame: ProGame | null;
@@ -159,8 +176,11 @@ export type BoardRosterPlayer = {
   gameState: GameState | null;
   todaysGame: ProGame | null;
   nextGame: ProGame | null;
-  // His fantasy points this week, every slot and today's live line included.
-  weekPoints: number;
+  // This week: a starter's points that counted for the team, as a swap would forfeit them (null
+  // while an earlier swap leaves them unknown); any other player's as he scored them.
+  weekPoints: number | null;
+  gamesPlayed: number;
+  gamesLeft: number;
   seasonAveragePoints: number | null;
 };
 
@@ -198,12 +218,11 @@ export type BuiltBoard =
       teamName: string;
       readAt: string;
       stale: boolean;
-      headline: string;
       week: BoardWeek;
       matchup: BoardMatchup | null;
       roster: BoardRoster;
-      outStarters: BoardStarter[];
-      suspendedStarters: BoardStarter[];
+      // Every player in a starting slot, in ESPN's order.
+      starters: BoardStarter[];
     };
 
 export type FoundBoard = Extract<BuiltBoard, { status: "board" }>;
@@ -213,8 +232,6 @@ export type TeamBoard =
   | Exclude<BuiltBoard, { status: "board" }>
   | (FoundBoard & { readyRoute: ReadyRoute });
 
-const NO_OUT_STARTER =
-  "None of your starters are currently listed as OUT. If this just changed, give ESPN a few minutes to update and refresh.";
 const BASE_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const DAY_MS = 86_400_000;
 const STATUS_ORDER: Record<OptionStatus, number> = { ready_now: 0, not_valid: 1 };
@@ -256,8 +273,7 @@ export function forgetLastReads(): void {
 }
 
 // A team's board as of ESPN's state now (OQ5: the read time is shown; Confirm re-checks): each
-// OUT starter with his week and his options, suspended starters apart (OQ19), and the starter's
-// request instead of options while one holds him (D14).
+// starter with his week and his options, or his request while one holds him (D14).
 export async function loadTeamBoard(input: {
   teamId: number;
   revealAll: boolean;
@@ -436,20 +452,18 @@ function espnDayDates(read: TeamWeekRead): ReadonlyMap<number, string> {
 
 function boardFrom(context: BoardContext, revealAll: boolean): FoundBoard {
   const { read } = context;
-  const starters = read.lineup.starters.flatMap((slot) => starterOf(context, slot, revealAll));
-  const outStarters = starters.filter((each) => each.designation === "OUT");
   return {
     status: "board",
     teamId: read.teamId,
     teamName: read.lineup.teamName,
     readAt: read.meta.readAt,
     stale: false,
-    headline: headlineFor(outStarters.length),
     week: weekOf(context),
     matchup: matchupOf(read),
     roster: rosterOf(context),
-    outStarters,
-    suspendedStarters: starters.filter((each) => each.designation === "SUSPENSION"),
+    starters: read.lineup.starters.flatMap(({ slot, player }) =>
+      player === null ? [] : [starterOf(context, slot, player, revealAll)]
+    ),
   };
 }
 
@@ -503,22 +517,37 @@ function sideOf(side: MatchupSide, fallbackName: string | null): BoardSide {
 }
 
 function rosterOf(context: BoardContext): BoardRoster {
-  const rows = (slots: readonly LineupSlot[]) =>
+  const scored = ({ playerId }: LineupPlayer) => weekPointsOf(context.read, playerId);
+  const counted = ({ playerId }: LineupPlayer) => {
+    const tenths = forfeitOf(context, playerId);
+    return tenths === null ? null : tenths / 10;
+  };
+  const rows = (slots: readonly LineupSlot[], pointsOf: (player: LineupPlayer) => number | null) =>
     slots.map(({ slot, player }) => ({
       slot,
-      player: player === null ? null : rosterPlayerOf(context, player),
+      player: player === null ? null : rosterPlayerOf(context, player, pointsOf(player)),
     }));
   const { starters, bench, injuredReserve } = context.read.lineup;
-  return { starters: rows(starters), bench: rows(bench), injuredReserve: rows(injuredReserve) };
+  return {
+    starters: rows(starters, counted),
+    bench: rows(bench, scored),
+    injuredReserve: rows(injuredReserve, scored),
+  };
 }
 
-function rosterPlayerOf(context: BoardContext, player: LineupPlayer): BoardRosterPlayer {
+function rosterPlayerOf(
+  context: BoardContext,
+  player: LineupPlayer,
+  weekPoints: number | null
+): BoardRosterPlayer {
   const outlook = context.outlooks.get(player.playerId);
   return {
     ...describePlayer(context, player),
     designation: player.designation.status,
     ...gamesOf(context, outlook),
-    weekPoints: weekPointsOf(context.read, player.playerId),
+    weekPoints,
+    gamesPlayed: linesOf(context.read, player.playerId).length,
+    gamesLeft: gamesToCome(context, outlook).length,
     seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
   };
 }
@@ -532,46 +561,79 @@ function gamesOf(context: BoardContext, outlook: PlayerOutlook | undefined) {
   };
 }
 
-function headlineFor(outCount: number): string {
-  if (outCount === 0) return NO_OUT_STARTER;
-  return `You have ${outCount} ${outCount === 1 ? "starter" : "starters"} currently OUT`;
+// His games this week that can still count in full: from today on, today's until he has a line in
+// it or it's over.
+function gamesToCome(context: BoardContext, outlook: PlayerOutlook | undefined): ProGame[] {
+  if (outlook === undefined) return [];
+  const { read } = context;
+  const today = read.week.todayScoringPeriodId;
+  const todayDone =
+    todaysGameState(context, outlook)?.phase === "final" ||
+    playerDayPoints(read.days, outlook.playerId, false).some(({ day }) => day === today);
+  return outlook.weekGames.filter(
+    ({ scoringPeriodId }) => scoringPeriodId > today || (scoringPeriodId === today && !todayDone)
+  );
 }
 
-// A starter is on the board when ESPN designates him OUT or suspended (D4, D5).
-function starterOf(context: BoardContext, slot: LineupSlot, revealAll: boolean): BoardStarter[] {
-  const { player } = slot;
-  if (player === null) return [];
-  const { status } = player.designation;
-  if (status !== "OUT" && status !== "SUSPENSION") return [];
-
-  const request = context.requestsByInjured.get(player.playerId) ?? null;
+function starterOf(
+  context: BoardContext,
+  slot: string,
+  player: LineupPlayer,
+  revealAll: boolean
+): BoardStarter {
+  const { playerId } = player;
+  const request = context.requestsByInjured.get(playerId) ?? null;
   const options = request === null ? optionsFor(context, player) : [];
   const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
-  return [
-    {
-      ...describePlayer(context, player),
-      ...gamesOf(context, context.outlooks.get(player.playerId)),
-      slot: slot.slot,
-      designation: status,
-      weekToDate: linesOf(context.read, player.playerId).reduce(addLines, NO_LINE),
-      forfeitTenths: forfeitOf(context, player.playerId, request),
-      startingDays: startingDaysOf(context, player.playerId),
-      request: request === null ? null : requestOf(request),
-      options: shown,
-      hiddenOptionCount: options.length - shown.length,
-      optionCounts: countsOf(options),
-    },
-  ];
+  const outlook = context.outlooks.get(playerId);
+  const toCome = gamesToCome(context, outlook);
+  const lines = linesOf(context.read, playerId);
+  return {
+    ...describePlayer(context, player),
+    ...gamesOf(context, outlook),
+    slot,
+    designation: player.designation.status,
+    weekToDate: lines.reduce(addLines, NO_LINE),
+    forfeitTenths: forfeitOf(context, playerId),
+    days: starterDays(context, playerId, toCome),
+    gamesPlayed: lines.length,
+    weekPoints: weekPointsOf(context.read, playerId),
+    gamesLeft: toCome.length,
+    seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
+    startingDays: startingDaysOf(context, playerId),
+    request: request === null ? null : requestOf(request),
+    options: shown,
+    hiddenOptionCount: options.length - shown.length,
+    optionCounts: countsOf(options),
+  };
 }
 
 // What a swap would take off him, or took: only swaps filed before his own request count.
-function forfeitOf(
-  { read, earlier }: BoardContext,
+function forfeitOf(context: BoardContext, playerId: number): number | null {
+  return countedFor(context, playerId)?.reduce((sum, day) => sum + day.tenths, 0) ?? null;
+}
+
+function countedFor({ read, earlier, requestsByInjured }: BoardContext, playerId: number) {
+  const requestId = requestsByInjured.get(playerId)?.requestId;
+  const own = earlier.findIndex((swap) => swap.requestId === requestId);
+  return countedByDay(read.days, playerId, own === -1 ? earlier : earlier.slice(0, own));
+}
+
+function starterDays(
+  context: BoardContext,
   playerId: number,
-  request: SubRequestRecord | null
-): number | null {
-  const own = earlier.findIndex((swap) => swap.requestId === request?.requestId);
-  return forfeitedTenths(read.days, playerId, own === -1 ? earlier : earlier.slice(0, own));
+  toCome: readonly ProGame[]
+): StarterDay[] {
+  const { read, dates } = context;
+  const counted = countedFor(context, playerId) ?? [];
+  const played = new Set(playerDayPoints(read.days, playerId, false).map(({ day }) => day));
+  return read.week.scoringPeriodIds.map((scoringPeriodId) => ({
+    scoringPeriodId,
+    date: dates.get(scoringPeriodId) ?? null,
+    countedTenths: counted.find(({ day }) => day === scoringPeriodId)?.tenths ?? null,
+    played: played.has(scoringPeriodId),
+    game: toCome.find((game) => game.scoringPeriodId === scoringPeriodId) ?? null,
+  }));
 }
 
 function startingDaysOf(context: BoardContext, playerId: number): StartingDay[] {
@@ -637,18 +699,17 @@ function optionOf(
     replacementPlayerId: option.playerId,
   });
   const { status, reason, takenFor } = statusOf(context, option.playerId, edit);
+  const toCome = gamesToCome(context, outlook);
   return {
     ...describePlayer(context, player),
     status,
     reason,
     takenFor,
     edit: edit === null ? null : namedEdit(context, edit),
-    warnings: warningsFor(context.read, player.playerId, outlook),
-    gamesLeft: outlook?.gamesLeft ?? 0,
+    warnings: warningsFor(context.read, player.playerId, toCome.length),
+    gamesLeft: toCome.length,
     ...gamesOf(context, outlook),
-    upcomingGames: (outlook?.weekGames ?? []).filter(
-      (game) => game.scoringPeriodId >= context.read.week.todayScoringPeriodId
-    ),
+    upcomingGames: toCome,
     weekPoints: weekPointsOf(context.read, player.playerId),
     seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
     lineup:
@@ -692,13 +753,9 @@ function namedEdit(context: BoardContext, edit: LineupEdit): BoardEdit {
 }
 
 // D11: no games left; D12: points this week, which won't count for him from before the request.
-function warningsFor(
-  read: TeamWeekRead,
-  playerId: number,
-  outlook: PlayerOutlook | undefined
-): OptionWarning[] {
+function warningsFor(read: TeamWeekRead, playerId: number, gamesLeft: number): OptionWarning[] {
   const warnings: OptionWarning[] = [];
-  if ((outlook?.gamesLeft ?? 0) === 0) warnings.push("no_games_left");
+  if (gamesLeft === 0) warnings.push("no_games_left");
   if (linesOf(read, playerId).some((line) => line.fantasyPoints !== 0)) {
     warnings.push("already_scored");
   }

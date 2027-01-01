@@ -70,7 +70,7 @@ describe("OutCard", () => {
     );
     expect(elementsWithClass(html, "pill", "pill-wait")).toHaveLength(1);
     expect(elementsWithClass(html, "out-label", "text-wait")).toHaveLength(1);
-    expect(textOf(html)).toContain("If swapped, forfeits");
+    expect(textOf(html)).toContain("A swap forfeits");
   });
 
   it("draws the silhouette in the art when there is no headshot", () => {

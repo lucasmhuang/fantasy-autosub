@@ -20,7 +20,8 @@ describe("the cards", () => {
         face={face}
         meta="MIN · next Thu"
         weekPoints="1.0"
-        average="2.0"
+        gamesPlayed={1}
+        gamesLeft={2}
         live
       />,
       <OutCard

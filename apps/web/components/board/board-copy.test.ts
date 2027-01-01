@@ -1,5 +1,6 @@
 import type { GameState, ProGame } from "@injurysub/espn";
 import { describe, expect, it } from "vitest";
+import type { StarterDay } from "../../lib/server/board";
 import {
   commissionerWord,
   dayChangeNote,
@@ -12,7 +13,10 @@ import {
   requestPill,
   sideToday,
   signedPoints,
+  starterDayCell,
+  starterFacts,
   startingDayText,
+  swapCost,
   weekLabel,
 } from "./board-copy";
 
@@ -82,8 +86,8 @@ describe("sideToday", () => {
 
 describe("headlineSentence", () => {
   const base = {
+    closed: false,
     outCount: 1,
-    suspendedCount: 0,
     playoffs: false,
     beforeFirstGame: false,
     onlyStarterHasRequest: false,
@@ -100,12 +104,64 @@ describe("headlineSentence", () => {
     expect(headlineSentence({ ...base, playoffs: true }, "Sam")).toBe(
       "In playoff weeks Sam settles every request. You can still ask."
     );
-    expect(headlineSentence({ ...base, outCount: 0, suspendedCount: 1 }, "Sam")).toBe(
-      "You can still ask; Sam decides."
-    );
     expect(headlineSentence({ ...base, outCount: 0 }, "Sam")).toBe(
-      "ESPN can take a few minutes to show a new OUT."
+      "Any starter can be swapped; his row opens his card."
     );
+    expect(headlineSentence({ ...base, outCount: 0, closed: true }, "Sam")).toBeNull();
+    expect(headlineSentence({ ...base, outCount: 0, playoffs: true }, "Sam")).toBe(
+      "In playoff weeks Sam settles every request. You can still ask."
+    );
+  });
+});
+
+describe("a starter's card", () => {
+  const day = (fields: Partial<StarterDay> = {}): StarterDay => ({
+    scoringPeriodId: 8,
+    date: "2026-10-27",
+    countedTenths: null,
+    played: false,
+    game: null,
+    ...fields,
+  });
+  const at = { today: 9, unknown: false };
+
+  it("gives each day what it counted for, else his game to come, else nothing", () => {
+    expect(starterDayCell(day({ countedTenths: 82, played: true }), at)).toEqual({
+      day: "Tue",
+      text: "8.2",
+      kind: "counted",
+      today: false,
+    });
+    expect(starterDayCell(day({ scoringPeriodId: 9, game: game() }), at)).toMatchObject({
+      text: "SAC",
+      kind: "to-come",
+      today: true,
+    });
+    expect(starterDayCell(day({ game: { ...game(), home: false } }), at).text).toBe("@SAC");
+    expect(starterDayCell(day(), at)).toMatchObject({ text: "–", kind: "none" });
+  });
+
+  it("says a day he played on the bench counted for nothing, unless his points are unknown", () => {
+    expect(starterDayCell(day({ played: true }), at).text).toBe("BN");
+    expect(starterDayCell(day({ played: true }), { ...at, unknown: true }).text).toBe("—");
+  });
+
+  it("puts this week and the season side by side per game, with his games left", () => {
+    const starter = { weekPoints: 54.9, gamesPlayed: 2, gamesLeft: 1, seasonAveragePoints: 26.4 };
+
+    expect(starterFacts(starter).map(({ value, unit }) => `${value} ${unit}`)).toEqual([
+      "27.5 per game",
+      "26.4 per game",
+      "1 of 3",
+    ]);
+    const unplayed = { weekPoints: 0, gamesPlayed: 0, gamesLeft: 3, seasonAveragePoints: null };
+    expect(starterFacts(unplayed).map(({ value }) => value)).toEqual(["—", "—", "3"]);
+  });
+
+  it("says what the swap costs him, nothing and unknown included", () => {
+    expect(swapCost(82)).toBe("Swapping him forfeits 8.2.");
+    expect(swapCost(0)).toBe("Swapping him forfeits nothing.");
+    expect(swapCost(null)).toBe("An earlier swap leaves what he forfeits unknown.");
   });
 });
 

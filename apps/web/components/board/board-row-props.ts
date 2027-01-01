@@ -1,7 +1,7 @@
 import type { BoardRowProps } from "@injurysub/ui";
 import type { BoardRosterPlayer } from "../../lib/server/board";
 import { faceImageProps, logoImageProps } from "../../lib/server/images";
-import { gameText, points } from "./board-copy";
+import { gameText, pointsOrDash } from "./board-copy";
 
 const PILLS: Partial<Record<BoardRosterPlayer["designation"], BoardRowProps["pill"]>> = {
   OUT: "out",
@@ -27,7 +27,8 @@ export function boardRowProps(
     dayToDay: player.designation === "DAY_TO_DAY",
     pill: options.pill ? PILLS[player.designation] : undefined,
     bench: options.bench,
-    weekPoints: points(player.weekPoints),
-    average: player.seasonAveragePoints === null ? "—" : player.seasonAveragePoints.toFixed(1),
+    weekPoints: pointsOrDash(player.weekPoints),
+    gamesPlayed: player.gamesPlayed,
+    gamesLeft: player.gamesLeft,
   };
 }

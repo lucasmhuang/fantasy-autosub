@@ -27,6 +27,7 @@ import {
   type TeamWeekChange,
   webDbTest,
   withEligibleSlots,
+  withLine,
 } from "./test-support";
 
 // Team 1 in the scenarios: Damian Lillard (6606) is the OUT guard, Jayson Tatum (4065648) the
@@ -63,19 +64,24 @@ function boardOf(result: TeamBoard): Extract<TeamBoard, { status: "board" }> {
 }
 
 function starter(board: Extract<TeamBoard, { status: "board" }>, playerId: number): BoardStarter {
-  const found = [...board.outStarters, ...board.suspendedStarters].find(
-    (each) => each.playerId === playerId
-  );
+  const found = board.starters.find((each) => each.playerId === playerId);
   if (found === undefined) throw new Error(`no starter ${playerId} on the board`);
   return found;
 }
 
-// One bench player's games left changed in the read.
-function withGamesLeft(playerId: number, gamesLeft: number): ReadChange {
+// The starters ESPN lists under a designation, in slot order.
+function listedAs(board: Extract<TeamBoard, { status: "board" }>, designation: string): number[] {
+  return board.starters
+    .filter((each) => each.designation === designation)
+    .map((each) => each.playerId);
+}
+
+// One bench player with no game this week.
+function withoutGames(playerId: number): ReadChange {
   return (read) => ({
     ...read,
     players: read.players.map((player) =>
-      player.playerId === playerId ? { ...player, gamesLeft } : player
+      player.playerId === playerId ? { ...player, gamesLeft: 0, weekGames: [] } : player
     ),
   });
 }
@@ -175,7 +181,7 @@ function option(board: Extract<TeamBoard, { status: "board" }>, playerId: number
 
 // Every game state on the board, by player: the starters' and their options'.
 function gameStatesOn(board: Extract<TeamBoard, { status: "board" }>) {
-  return [...board.outStarters, ...board.suspendedStarters].flatMap((each) => [
+  return board.starters.flatMap((each) => [
     [each.playerId, each.gameState] as const,
     ...each.options.map((choice) => [choice.playerId, choice.gameState] as const),
   ]);
@@ -249,9 +255,8 @@ describe("loadTeamBoard", () => {
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
-    expect(board.headline).toBe("You have 1 starter currently OUT");
-    expect(board.outStarters.map((each) => each.playerId)).toEqual([LILLARD]);
-    expect(board.suspendedStarters).toEqual([]);
+    expect(listedAs(board, "OUT")).toEqual([LILLARD]);
+    expect(listedAs(board, "SUSPENSION")).toEqual([]);
     const lillard = starter(board, LILLARD);
     expect(lillard).toMatchObject({
       name: "Damian Lillard",
@@ -390,7 +395,7 @@ describe("loadTeamBoard", () => {
   });
 
   webDbTest("warns, without refusing, about a replacement with no games left", async () => {
-    scripted("one-out-starter", withGamesLeft(FEARS, 0));
+    scripted("one-out-starter", withoutGames(FEARS));
 
     const { options } = starter(
       boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
@@ -417,15 +422,18 @@ describe("loadTeamBoard", () => {
     });
   });
 
-  webDbTest("says so when no starter is OUT, offering nothing", async () => {
-    webEspnFor(createEspnReadClient({ mode: "stub" }));
+  webDbTest("offers every starter's options, in slot order, though none is OUT", async () => {
+    const espn = createEspnReadClient({ mode: "stub" });
+    webEspnFor(espn);
+    const { lineup } = await espn.getTeamWeek(1);
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
-    expect(board.outStarters).toEqual([]);
-    expect(board.headline).toBe(
-      "None of your starters are currently listed as OUT. If this just changed, give ESPN a few minutes to update and refresh."
+    expect(listedAs(board, "OUT")).toEqual([]);
+    expect(board.starters.map((each) => each.playerId)).toEqual(
+      lineup.starters.flatMap(({ player }) => (player === null ? [] : [player.playerId]))
     );
+    for (const each of board.starters) expect(each.optionCounts.readyNow).toBeGreaterThan(0);
   });
 
   webDbTest("handles each of two OUT starters on its own", async () => {
@@ -433,9 +441,10 @@ describe("loadTeamBoard", () => {
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
-    expect(board.headline).toBe("You have 2 starters currently OUT");
-    expect(board.outStarters.map((each) => each.playerId)).toEqual([LILLARD, TATUM]);
-    for (const each of board.outStarters) expect(each.options.length).toBeGreaterThan(0);
+    expect(listedAs(board, "OUT")).toEqual([LILLARD, TATUM]);
+    for (const id of [LILLARD, TATUM]) {
+      expect(starter(board, id).options.length).toBeGreaterThan(0);
+    }
   });
 
   webDbTest("lists a suspended starter apart, his options like any other's", async () => {
@@ -443,7 +452,7 @@ describe("loadTeamBoard", () => {
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
 
-    expect(board.outStarters).toEqual([]);
+    expect(listedAs(board, "SUSPENSION")).toEqual([LILLARD]);
     const lillard = starter(board, LILLARD);
     expect(lillard.designation).toBe("SUSPENSION");
     expect(lillard.options.length).toBeGreaterThan(0);
@@ -783,6 +792,59 @@ describe("loadTeamBoard: the roster", () => {
       expect(sharpe?.todaysGame?.scoringPeriodId).toBe(8);
     }
   );
+
+  webDbTest(
+    "counts a game once he has a line in it or it's over, and as left until then",
+    async () => {
+      const games = async () => [{ ...POR_AT_LAL, phase: "live" as const, period: 1 }, BKN_AT_BOS];
+      scriptedWithGameStates(games, both(withLines(LILLARD, { 7: 30.5, 8: 12 })));
+      const playing = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      scriptedWithGameStates(async () => [{ ...POR_AT_LAL, phase: "final" }]);
+      const satOut = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      scripted("one-out-starter");
+      const before = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+
+      const left = starter(before, LILLARD).gamesLeft;
+      expect(starter(before, LILLARD).gamesPlayed).toBe(0);
+      expect(starter(playing, LILLARD)).toMatchObject({ gamesPlayed: 2, gamesLeft: left - 1 });
+      expect(starter(satOut, LILLARD)).toMatchObject({ gamesPlayed: 0, gamesLeft: left - 1 });
+      // A live game he hasn't recorded anything in yet can still count.
+      const sharpe = option(playing, SHARPE);
+      expect(sharpe.gamesLeft).toBe(option(before, SHARPE).gamesLeft);
+      expect(sharpe.upcomingGames).toHaveLength(sharpe.gamesLeft);
+      expect(rowOf(playing.roster.starters, LILLARD).player).toMatchObject({
+        gamesPlayed: 2,
+        gamesLeft: left - 1,
+      });
+    }
+  );
+
+  webDbTest("gives a starter's week by day: what counted, what didn't, what's left", async () => {
+    const counted = withLine(LILLARD, 7, 20.5, false);
+    scripted("one-out-starter", counted);
+
+    const { days, forfeitTenths, weekPoints } = starter(
+      boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
+      LILLARD
+    );
+
+    expect(days.map((day) => day.scoringPeriodId)).toEqual([7, 8, 9, 10, 11, 12, 13]);
+    // He played day 7 on the bench.
+    expect(days[0]).toEqual({
+      scoringPeriodId: 7,
+      date: "2026-10-26",
+      countedTenths: null,
+      played: true,
+      game: null,
+    });
+    expect(days[1]).toMatchObject({
+      countedTenths: null,
+      played: false,
+      game: { opponent: "LAL" },
+    });
+    expect(forfeitTenths).toBe(0);
+    expect(weekPoints).toBe(20.5);
+  });
 
   webDbTest(
     "gives an OUT starter's points by day while he started, and his options counted each way",

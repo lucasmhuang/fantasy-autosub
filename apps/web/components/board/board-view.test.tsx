@@ -75,6 +75,14 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
     turnovers: 3,
   },
   forfeitTenths: 465,
+  days: [
+    { scoringPeriodId: 7, date: "2026-10-26", countedTenths: 465, played: true, game: null },
+    { scoringPeriodId: 8, date: "2026-10-27", countedTenths: null, played: false, game: game() },
+  ],
+  gamesPlayed: 1,
+  weekPoints: 46.5,
+  gamesLeft: 2,
+  seasonAveragePoints: 38.5,
   todaysGame: game(),
   nextGame: game(),
   startingDays: [{ scoringPeriodId: 7, date: "2026-10-26", points: 46.5 }],
@@ -84,6 +92,17 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   optionCounts: { readyNow: 1, notValid: 0 },
   ...fields,
 });
+
+// A starter who isn't OUT: he opens from his row.
+const healthy = (playerId: number, fields: Partial<BoardStarter> = {}): BoardStarter =>
+  starter({
+    playerId,
+    name: `Player ${playerId}`,
+    proTeam: "BKN",
+    designation: "ACTIVE",
+    forfeitTenths: 125,
+    ...fields,
+  });
 
 const row = (
   slot: string,
@@ -101,6 +120,8 @@ const row = (
     todaysGame: null,
     nextGame: game({ date: "2026-10-30T02:00:00.000Z", opponent: "MIA" }),
     weekPoints: 12.5,
+    gamesPlayed: 1,
+    gamesLeft: 2,
     seasonAveragePoints: 20.2,
     ...fields,
   },
@@ -113,7 +134,6 @@ const found = (fields: Partial<Found> = {}): Found =>
     teamName: "Invented Team",
     readAt: "2026-10-28T01:20:00.000Z",
     stale: false,
-    headline: "",
     week: {
       matchupPeriodId: 2,
       playoffs: false,
@@ -121,6 +141,7 @@ const found = (fields: Partial<Found> = {}): Found =>
       lastDate: "2026-11-01",
       afterLastGame: false,
       beforeFirstGame: false,
+      today: 8,
     },
     matchup: {
       mine: { teamId: 1, name: "Invented Team", total: 412.5, livePoints: 31.2 },
@@ -135,8 +156,7 @@ const found = (fields: Partial<Found> = {}): Found =>
       bench: [row("BE", SHARPE, { gameState: LIVE, todaysGame: game({ opponent: "BOS" }) })],
       injuredReserve: [],
     },
-    outStarters: [starter()],
-    suspendedStarters: [],
+    starters: [starter(), healthy(111), healthy(222, { designation: "DAY_TO_DAY" })],
     readyRoute: "now",
     ...fields,
   }) as Found;
@@ -199,7 +219,7 @@ describe("BoardView: one OUT starter", () => {
   it("shows his request instead of options, under the line that says so", () => {
     const html = view({
       board: found({
-        outStarters: [
+        starters: [
           starter({
             options: [],
             optionCounts: { readyNow: 0, notValid: 0 },
@@ -225,7 +245,7 @@ describe("BoardView: one OUT starter", () => {
   it("says no bench player fits, and that the commissioner can look further", () => {
     const html = view({
       board: found({
-        outStarters: [starter({ options: [], optionCounts: { readyNow: 0, notValid: 2 } })],
+        starters: [starter({ options: [], optionCounts: { readyNow: 0, notValid: 2 } })],
       }),
     });
 
@@ -235,11 +255,68 @@ describe("BoardView: one OUT starter", () => {
   });
 });
 
+describe("BoardView: a starter who isn't OUT", () => {
+  const closed = (html: string) =>
+    elementsWithClass(html, "starter").every((each) => !("open" in each.attributes));
+  const chooseFor = (playerId: number) => `/app/requests/new?injured=${playerId}`;
+
+  it("opens his card from his row, closed at first; an OUT starter's and a bench row don't", () => {
+    const html = view({});
+
+    expect(elementsWithClass(html, "starter")).toHaveLength(2);
+    expect(closed(html)).toBe(true);
+    expect(hrefs(html)).toContain(chooseFor(111));
+    expect(hrefs(html)).not.toContain(chooseFor(SHARPE));
+  });
+
+  it("shows on his row what his card says a swap forfeits", () => {
+    const html = view({});
+    const [, card = ""] = html.split("<details");
+
+    expect(text(card.slice(0, card.indexOf("</summary>")))).toContain("12.5");
+    expect(text(card)).toContain("12.5points this week");
+    expect(text(card)).toContain("Swapping him forfeits 12.5.");
+  });
+
+  it.each([
+    ["stale", { stale: true }],
+    ["over", { week: { ...found().week, afterLastGame: true } }],
+  ] as const)("still opens his card, with nothing to press, when the read is %s", (_, fields) => {
+    const html = view({ board: found(fields) });
+
+    expect(elementsWithClass(html, "starter")).toHaveLength(2);
+    expect(hrefs(html)).not.toContain(chooseFor(111));
+    expect(text(html)).not.toContain("Swapping him forfeits");
+    expect(text(html)).not.toContain("Any starter can be swapped");
+  });
+
+  it("says what stands in the way on his card: no one fits, or his request", () => {
+    const requestId = "22222222-2222-4222-8222-222222222222";
+    const request = {
+      ...{ requestId, status: "queued" as const, amountTenths: -125 },
+      ...{ injuredName: "Player 222", replacementName: "Jeremiah Fears", filedAt: NOW },
+    };
+    const html = view({
+      board: found({
+        starters: [
+          healthy(111, { options: [], optionCounts: { readyNow: 0, notValid: 1 } }),
+          healthy(222, { options: [], optionCounts: { readyNow: 0, notValid: 0 }, request }),
+        ],
+      }),
+    });
+
+    expect(text(html)).toContain("No one on your bench fits a legal lineup with 111 out.");
+    expect(hrefs(html)).toContain(`/app/requests/${requestId}`);
+    expect(hrefs(html)).not.toContain(chooseFor(111));
+    expect(hrefs(html)).not.toContain(chooseFor(222));
+  });
+});
+
 describe("BoardView: other headlines", () => {
   it("gives each of several OUT starters his own Choose at every width", () => {
     const html = view({
       board: found({
-        outStarters: [starter(), starter({ playerId: 4065648, name: "Jayson Tatum", slot: "F" })],
+        starters: [starter(), starter({ playerId: 4065648, name: "Jayson Tatum", slot: "F" })],
       }),
     });
 
@@ -253,23 +330,22 @@ describe("BoardView: other headlines", () => {
     expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606&replacement=5144091");
   });
 
-  it("leads with the matchup when no starter is OUT, and says ESPN can lag", () => {
-    const html = view({ board: found({ outStarters: [] }) });
+  it("leads with the matchup when no starter is OUT, and says any can be swapped", () => {
+    const html = view({ board: found({ starters: [healthy(111)] }) });
 
     expect(html.indexOf("This week's matchup")).toBeLessThan(html.indexOf("No starters are OUT"));
-    expect(text(html)).toContain("ESPN can take a few minutes to show a new OUT.");
+    expect(text(html)).toContain("Any starter can be swapped; his row opens his card.");
   });
 
-  it("gives a suspended starter an amber card the commissioner decides", () => {
+  it("gives a suspended starter an amber card, his swap like any other's", () => {
     const html = view({
       board: found({
-        outStarters: [],
-        suspendedStarters: [starter({ designation: "SUSPENSION" })],
+        starters: [starter({ designation: "SUSPENSION" })],
       }),
     });
 
-    expect(text(html)).toContain("1 starter is suspendedYou can still ask; Sam decides.");
-    expect(text(html)).toContain("If swapped, forfeits");
+    expect(text(html)).toContain("1 starter is suspended");
+    expect(text(html)).not.toContain("Sam decides");
     expect(hrefs(html)).toContain("/app/requests/new?injured=6606");
   });
 

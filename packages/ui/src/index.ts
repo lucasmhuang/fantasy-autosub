@@ -28,6 +28,7 @@ export * from "./components/rehearsal-bar";
 export * from "./components/request-row";
 export * from "./components/request-status";
 export * from "./components/section-header";
+export * from "./components/starter-card";
 export * from "./components/status-pill";
 export * from "./components/tab-bar";
 export * from "./components/team";

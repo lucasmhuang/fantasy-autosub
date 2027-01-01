@@ -265,6 +265,185 @@
   .out-art .hs {
     width: min(256px, 62vw);
   }
+  /* A row's games as dots: filled for played, hollow for left. A matchup longer than a week wraps
+     them. */
+  .pips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
+  }
+  .pip {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--text-faint);
+  }
+  .pip.is-played {
+    background: var(--text-2);
+    box-shadow: none;
+  }
+  /* A starter's row opens his card in its place: one or the other shows, inside the one summary
+     that toggles them. */
+  .starter > summary {
+    display: block;
+    list-style: none;
+    cursor: pointer;
+    border-radius: var(--radius-12);
+  }
+  .starter > summary::-webkit-details-marker {
+    display: none;
+  }
+  .starter > summary:hover .row {
+    box-shadow: var(--shadow-hover);
+  }
+  .starter[open] {
+    border-radius: var(--radius-18);
+    background: var(--surface);
+    box-shadow: var(--shadow-hairline);
+  }
+  .starter[open] > summary {
+    border-radius: var(--radius-18) var(--radius-18) 0 0;
+  }
+  .starter[open] > summary .row,
+  .starter:not([open]) > summary .starter-art {
+    display: none;
+  }
+  .starter-art {
+    position: relative;
+    min-height: 176px;
+    overflow: hidden;
+    border-radius: inherit;
+    background: linear-gradient(
+      115deg,
+      color-mix(in oklab, var(--team, var(--surface-raised)) 12%, var(--surface)) 30%,
+      color-mix(in oklab, var(--team, var(--surface-raised)) 62%, var(--surface)) 100%
+    );
+  }
+  .starter-art .hs {
+    position: absolute;
+    right: -22px;
+    bottom: 0;
+    width: min(236px, 58vw);
+  }
+  .starter-art .copy {
+    position: relative;
+    padding: var(--space-16);
+  }
+  .starter-art .out-slot {
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  }
+  .starter-name {
+    max-width: 62%;
+    margin-top: var(--space-10);
+    font-size: 21px;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .starter-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-meta);
+  }
+  .starter-points {
+    margin-top: var(--space-14);
+    font: 600 44px / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .starter-unit {
+    margin-top: var(--space-4);
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .starter-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-14);
+    padding: var(--space-14);
+  }
+  .starter-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-4);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .starter-week > div {
+    padding: 7px 0 var(--space-8);
+    border-radius: var(--radius-8);
+    background: var(--surface-sunk);
+    color: var(--text-faint);
+  }
+  .starter-week span {
+    display: block;
+    margin-bottom: var(--space-4);
+    font-size: 11px;
+  }
+  .starter-week b {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .starter-week .is-counted {
+    background: var(--surface-raised);
+  }
+  .starter-week .is-counted b {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .starter-week .is-to-come b {
+    color: var(--text-2);
+  }
+  .starter-week .is-today {
+    box-shadow: inset 0 0 0 1.5px var(--text-meta);
+  }
+  .starter-week .is-today span {
+    color: var(--text);
+  }
+  .starter-facts {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-8);
+    margin: 0;
+    white-space: nowrap;
+  }
+  .starter-facts > div + div {
+    padding-left: var(--space-14);
+    border-left: 1px solid var(--line);
+  }
+  .starter-facts dt,
+  .starter-facts dd {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-meta);
+  }
+  .starter-facts b {
+    font-size: 19px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .starter-cost {
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+    color: var(--text-2);
+  }
+  /* A starter who isn't OUT or suspended on Choose: his team's colour and no stamp. */
+  .thumb.is-playing {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--team, var(--surface-raised)) 64%, var(--ground)) 0%,
+      color-mix(in oklab, var(--team, var(--surface-raised)) 26%, var(--ground)) 100%
+    );
+    box-shadow: var(--shadow-hairline);
+  }
+  .thumb.is-playing img {
+    bottom: 0;
+    filter: none;
+  }
   /* A name wider than its note breaks inside it, as a fact's value on the same card does. */
   .note > span {
     min-width: 0;

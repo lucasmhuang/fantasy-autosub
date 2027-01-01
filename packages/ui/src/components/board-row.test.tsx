@@ -11,11 +11,12 @@ const CURRY = {
   face: { src: "/faces/curry.png" },
   meta: "GS · 7:00 PM PT vs SAC",
   weekPoints: "47.9",
-  average: "45.2",
+  gamesPlayed: 2,
+  gamesLeft: 1,
 };
 
 describe("BoardRow", () => {
-  it("shows the slot over the team's faint logo, the face, name, meta and both numbers", () => {
+  it("shows the slot over the team's faint logo, the face, name, meta and his points", () => {
     const html = renderMarkup(<BoardRow {...CURRY} />);
 
     expect(elementsWithClass(html, "row")[0]?.attributes.style).toBe("--team:var(--team-gs)");
@@ -24,7 +25,22 @@ describe("BoardRow", () => {
     ]);
     expect(elementsWithClass(html, "row-face")).toHaveLength(1);
     expect(elementsWithClass(html, "row-name", "ellipsis")).toHaveLength(1);
-    expect(textOf(html)).toBe("GStephen CurryGS · 7:00 PM PT vs SAC47.9avg 45.2");
+    expect(textOf(html)).toBe("GStephen CurryGS · 7:00 PM PT vs SAC47.9");
+  });
+
+  it("dots each game, filled once played, with the count as its spoken label", () => {
+    const html = renderMarkup(<BoardRow {...CURRY} />);
+
+    expect(elementsWithClass(html, "pips")[0]?.attributes["aria-label"]).toBe(
+      "2 of 3 games played"
+    );
+    expect(elementsWithClass(html, "pip").map((each) => each.attributes.class)).toEqual([
+      "pip is-played",
+      "pip is-played",
+      "pip",
+    ]);
+    const none = renderMarkup(<BoardRow {...CURRY} gamesPlayed={0} gamesLeft={0} />);
+    expect(elementsWithClass(none, "pips")).toEqual([]);
   });
 
   it("puts the live dot first, then Day-to-day, and dims a bench row", () => {

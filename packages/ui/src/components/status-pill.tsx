@@ -13,6 +13,7 @@ const PILLS = {
   undone: { className: "pill-neutral", glyph: "back" },
   out: { className: "pill-out", glyph: null },
   suspended: { className: "pill-wait", glyph: null },
+  "day-to-day": { className: "pill-neutral", glyph: null },
   label: { className: "pill-outline", glyph: null },
 } satisfies Record<string, { className: string; glyph: IconName | null }>;
 

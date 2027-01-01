@@ -66,16 +66,20 @@ export function swapAdjustment(input: {
   return { ok: false, reason: "earlier_swap_unknown", earlier: found.earlier };
 }
 
-// What a swap would take off the team for a starter now, today's points included; null while an
-// earlier swap naming him can't be read.
-export function forfeitedTenths(
+// What a starter has counted for, day by day, today's points included: what a swap would take off
+// the team now. Null while an earlier swap naming him can't be read.
+export function countedByDay(
   days: readonly PlayedDay[],
   playerId: number,
   earlier: readonly EarlierSwap[]
-): number | null {
+): DayPoints[] | null {
   const found = earlierAdjustmentsFor(playerId, earlier);
   if (!found.known) return null;
-  return total([...playerDayPoints(days, playerId, true), ...found.adjusted]);
+  const byDay = new Map<number, number>();
+  for (const { day, tenths } of [...playerDayPoints(days, playerId, true), ...found.adjusted]) {
+    byDay.set(day, (byDay.get(day) ?? 0) + tenths);
+  }
+  return [...byDay].map(([day, tenths]) => ({ day, tenths })).sort((a, b) => a.day - b.day);
 }
 
 type EarlierAdjustments =

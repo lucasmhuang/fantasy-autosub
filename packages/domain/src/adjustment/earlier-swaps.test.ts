@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdjustmentLine } from "./compute";
 import type { PlayedDay } from "./day-points";
-import { type EarlierSwap, forfeitedTenths, swapAdjustment } from "./earlier-swaps";
+import { countedByDay, type EarlierSwap, swapAdjustment } from "./earlier-swaps";
 
 const A = 101;
 const B = 102;
@@ -169,11 +169,14 @@ describe("swapAdjustment", () => {
   });
 });
 
-describe("forfeitedTenths", () => {
+describe("countedByDay", () => {
   const { days } = bGoesOut.read;
 
   it("is ESPN's credit for the starter", () => {
-    expect(forfeitedTenths(days, B, [])).toBe(300);
+    expect(countedByDay(days, B, [])).toEqual([
+      { day: 8, tenths: 200 },
+      { day: 9, tenths: 100 },
+    ]);
   });
 
   it("leaves out what an earlier swap already took back, and counts what it credited", () => {
@@ -183,11 +186,16 @@ describe("forfeitedTenths", () => {
     ];
     const earlier = earlierSwap({ finalAdjustmentTenths: -30, lines });
 
-    expect(forfeitedTenths(days, B, [earlier])).toBe(270);
+    // One entry a day, in order, though day 8 has both ESPN's credit and the swap's.
+    expect(countedByDay(days, B, [earlier])).toEqual([
+      { day: 7, tenths: 50 },
+      { day: 8, tenths: 120 },
+      { day: 9, tenths: 100 },
+    ]);
   });
 
   it("is unknown while an earlier swap naming him is", () => {
-    expect(forfeitedTenths(days, B, [earlierSwap({ lines: null })])).toBeNull();
+    expect(countedByDay(days, B, [earlierSwap({ lines: null })])).toBeNull();
   });
 });
 

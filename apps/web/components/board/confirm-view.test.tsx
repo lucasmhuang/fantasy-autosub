@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardOption, BoardStarter } from "../../lib/server/board";
-import { formsIn, linksIn, renderMarkup, textOf } from "../test-support";
+import { elementsWithClass, formsIn, linksIn, renderMarkup, textOf } from "../test-support";
 import { type Confirmable, ConfirmView } from "./confirm-view";
 
 const PT = "America/Los_Angeles";
@@ -23,6 +23,11 @@ const starter: BoardStarter = {
     turnovers: 0,
   },
   forfeitTenths: 465,
+  days: [],
+  gamesPlayed: 1,
+  weekPoints: 82.1,
+  gamesLeft: 2,
+  seasonAveragePoints: 38.5,
   todaysGame: null,
   nextGame: null,
   startingDays: [],
@@ -112,6 +117,27 @@ describe("ConfirmView", () => {
     expect(textOf(pair)).toContain("G · 3 games left");
     expect(textOf(pair)).not.toContain("G · NO ·");
     expect(pair).toMatch(/<div class="arrow" aria-hidden="true">/);
+  });
+
+  it.each([
+    ["OUT", "OUT", false],
+    ["SUSPENSION", "SUSP", false],
+    ["DAY_TO_DAY", null, true],
+    ["ACTIVE", null, true],
+  ] as const)("stamps the card of a starter who is %s with %s, and says he can still play: %s", (designation, stamp, plays) => {
+    const html = render({ starter: { ...starter, designation } });
+
+    expect(elementsWithClass(html, "stamp")).toHaveLength(stamp === null ? 0 : 1);
+    if (stamp !== null) expect(textOf(html)).toContain(stamp);
+    expect(
+      textOf(html).includes("Lillard can still play this week, and those points won't count.")
+    ).toBe(plays);
+  });
+
+  it("doesn't say he can still play once he has no games left", () => {
+    const html = render({ starter: { ...starter, designation: "ACTIVE", gamesLeft: 0 } });
+
+    expect(textOf(html)).not.toContain("can still play");
   });
 
   // IF-CONFIRM-5: shown again after ESPN's lineup changed before Confirm.

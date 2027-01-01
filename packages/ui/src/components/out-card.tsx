@@ -78,9 +78,7 @@ function OutArt({
         <div className="out-name">{name}</div>
         <div className="out-meta">{teamLine}</div>
         <div className="out-meta">{nextGame}</div>
-        <div className={cn("t-eyebrow out-label", suspended && "text-wait")}>
-          {suspended ? "If swapped, forfeits" : "A swap forfeits"}
-        </div>
+        <div className={cn("t-eyebrow out-label", suspended && "text-wait")}>A swap forfeits</div>
         <div className="out-forfeit">
           <span className="t-forfeit">{forfeit}</span>
           <span className="unit">pts</span>

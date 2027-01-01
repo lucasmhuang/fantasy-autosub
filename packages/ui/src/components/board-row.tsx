@@ -18,9 +18,24 @@ export type BoardRowProps = {
   // A bench player designated OUT or suspended, said in his meta line.
   pill?: "out" | "suspended";
   bench?: boolean;
+  // His points this week, or a dash while they're unknown.
   weekPoints: string;
-  average: string;
+  gamesPlayed: number;
+  gamesLeft: number;
 };
+
+// His games this week as dots: filled for played, hollow for left.
+function GamePips({ played, left }: { played: number; left: number }) {
+  const total = played + left;
+  if (total === 0) return null;
+  return (
+    <div className="pips" role="img" aria-label={`${played} of ${total} games played`}>
+      {Array.from({ length: total }, (_, index) => (
+        <span key={index} className={cn("pip", index < played && "is-played")} />
+      ))}
+    </div>
+  );
+}
 
 function RowMeta({
   meta,
@@ -46,7 +61,7 @@ function RowMeta({
   );
 }
 
-// One player in the board's list, in ESPN's slot order. Not a link: the OUT card's button acts.
+// One player in the board's list, in ESPN's slot order.
 export function BoardRow({
   slot,
   name,
@@ -55,7 +70,8 @@ export function BoardRow({
   face,
   bench = false,
   weekPoints,
-  average,
+  gamesPlayed,
+  gamesLeft,
   ...meta
 }: BoardRowProps) {
   return (
@@ -73,7 +89,7 @@ export function BoardRow({
       </div>
       <div>
         <div className="row-pts">{weekPoints}</div>
-        <div className="row-avg">avg {average}</div>
+        <GamePips played={gamesPlayed} left={gamesLeft} />
       </div>
     </div>
   );

@@ -1,5 +1,14 @@
 import { formatRecentMoment } from "@injurysub/domain";
-import { Button, FreshnessNote, Icon, Note, Notice, PlayerFace } from "@injurysub/ui";
+import {
+  Button,
+  cn,
+  FreshnessNote,
+  Icon,
+  Note,
+  Notice,
+  PlayerFace,
+  teamStyle,
+} from "@injurysub/ui";
 import type { BoardStarter, ReadyRoute } from "../../lib/server/board";
 import { faceImageProps } from "../../lib/server/images";
 import { FreshTime } from "../shell/fresh-time";
@@ -41,7 +50,7 @@ const backToTeam = (
   </nav>
 );
 
-// Choose: one OUT or suspended starter's bench, by how each option would go.
+// Choose: one starter's bench, by how each option would go.
 export function ChooseView(props: ChooseViewProps) {
   if (props.state === "unread") return <ChooseUnread {...props} />;
   const { starter, zone } = props;
@@ -105,19 +114,33 @@ export function ChooseView(props: ChooseViewProps) {
   );
 }
 
+// How his status shows beside his name: the stamp under his face, and his word in the line.
+const STAMPS: Partial<Record<BoardStarter["designation"], { thumb: string; band: string }>> = {
+  OUT: { thumb: "thumb", band: "OUT" },
+  SUSPENSION: { thumb: "thumb is-susp", band: "SUSP" },
+};
+const STATUS_WORDS: Partial<Record<BoardStarter["designation"], string>> = {
+  SUSPENSION: "suspended · ",
+  DAY_TO_DAY: "day-to-day · ",
+};
+
 function ChooseHead({ starter }: { starter: BoardStarter }) {
   const suspended = starter.designation === "SUSPENSION";
+  const stamp = STAMPS[starter.designation];
   return (
     <header className="choosehead">
-      <div className={suspended ? "thumb is-susp" : "thumb"}>
+      <div
+        className={stamp?.thumb ?? "thumb is-playing"}
+        style={stamp === undefined ? teamStyle(starter.proTeam) : undefined}
+      >
         <PlayerFace image={faceImageProps(String(starter.playerId), 84, { eager: true })} />
-        <div className="band">{suspended ? "SUSP" : "OUT"}</div>
+        {stamp && <div className="band">{stamp.band}</div>}
       </div>
       <div>
         <h1 className="t-title">{`Replace ${starter.name}`}</h1>
         <div className="mt-(--space-4) text-[13px] text-text-meta">
-          {`${starter.slot} slot · ${suspended ? "suspended · " : ""}a swap forfeits `}
-          <b className={suspended ? "num text-wait" : "num text-out-strong"}>
+          {`${starter.slot} slot · ${STATUS_WORDS[starter.designation] ?? ""}a swap forfeits `}
+          <b className={cn("num", suspended ? "text-wait" : stamp && "text-out-strong")}>
             {forfeitText(starter.forfeitTenths)}
           </b>
         </div>

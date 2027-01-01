@@ -76,19 +76,17 @@ export default async function ConfirmRequestPage(props: {
 
 type SignedIn = NonNullable<Awaited<ReturnType<typeof getCurrentAuthenticatedSession>>>;
 
-// Choose: the starter's options, read fresh. A starter no longer OUT goes back to the team page,
-// and one with a request this week to it.
+// Choose: the starter's options, read fresh. A player no longer starting goes back to the team
+// page, and one with a request still in progress to it.
 async function ChoosePage(input: { session: SignedIn; teamId: number; injuredId: number }) {
   const board = await loadTeamBoard({ teamId: input.teamId, revealAll: true });
   if (board.status === "database_down") return <DatabaseDown />;
   const starter = isLoadedBoard(board)
-    ? [...board.outStarters, ...board.suspendedStarters].find(
-        (each) => each.playerId === input.injuredId
-      )
+    ? board.starters.find((each) => each.playerId === input.injuredId)
     : undefined;
-  // An old read (ESPN unread) can't say he's no longer OUT.
+  // An old read (ESPN unread) can't say he's no longer starting.
   if (isLoadedBoard(board) && !board.stale && starter === undefined) {
-    redirect("/app?status=not_out");
+    redirect("/app?status=injured_not_starting");
   }
   if (starter?.request) redirect(`/app/requests/${starter.request.requestId}`);
   const shell = await loadShell(input.session);

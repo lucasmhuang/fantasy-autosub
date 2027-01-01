@@ -154,11 +154,24 @@ describe("Choose", () => {
     }
   );
 
-  webDbTest("sends a starter who isn't OUT back to the team page", async ({ database }) => {
+  webDbTest("offers a healthy starter's replacements", async ({ database }) => {
     setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
     const token = await managerOfTeam1(database.connection.db);
 
-    expect(await choose(token, "4065648")).toEqual({ redirect: "/app?status=not_out" });
+    const result = await choose(token, "4065648");
+
+    const text = "markup" in result ? textOf(result.markup) : "";
+    expect(text).toContain("Replace Jayson Tatum");
+    expect(text).toMatch(/makes it · \d/);
+  });
+
+  webDbTest("sends a player who isn't starting back to the team page", async ({ database }) => {
+    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
+    const token = await managerOfTeam1(database.connection.db);
+
+    expect(await choose(token, "5144091")).toEqual({
+      redirect: "/app?status=injured_not_starting",
+    });
   });
 
   webDbTest("sends a starter with a request this week to it", async ({ database }) => {
@@ -190,7 +203,7 @@ describe("Choose", () => {
 
   // FM-BOARD-1 on Choose: an old read can't say whether he's OUT now.
   webDbTest(
-    "doesn't send a starter back as no longer OUT from an old read while ESPN can't be read",
+    "doesn't send a player back as no longer starting from an old read while ESPN can't be read",
     async ({ database }) => {
       forgetLastReads();
       setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
@@ -198,10 +211,10 @@ describe("Choose", () => {
       await choose(token, "6606");
       setRefusingWebEspn("espn_unavailable");
 
-      const result = await choose(token, "4065648");
+      const result = await choose(token, "5144091");
       const markup = "markup" in result ? result.markup : "";
 
-      expect(result).not.toEqual({ redirect: "/app?status=not_out" });
+      expect(result).not.toEqual({ redirect: "/app?status=injured_not_starting" });
       expect(textOf(markup)).toContain("Can't reach ESPN right now");
     }
   );

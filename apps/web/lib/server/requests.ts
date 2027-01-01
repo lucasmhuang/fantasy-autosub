@@ -725,9 +725,7 @@ async function confirmationFrom(
   ask: ConfirmationAsk
 ): Promise<ConfirmationView> {
   const board = buildTeamBoard(read, records, true);
-  const starter = [...board.outStarters, ...board.suspendedStarters].find(
-    (each) => each.playerId === ask.injuredId
-  );
+  const starter = board.starters.find((each) => each.playerId === ask.injuredId);
   if (starter === undefined) return { status: "not_offered" };
   if (starter.request !== null) {
     return { status: "already_requested", requestId: starter.request.requestId };

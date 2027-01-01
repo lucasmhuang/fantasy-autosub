@@ -46,6 +46,11 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
     turnovers: 0,
   },
   forfeitTenths: 821,
+  days: [],
+  gamesPlayed: 1,
+  weekPoints: 82.1,
+  gamesLeft: 2,
+  seasonAveragePoints: 38.5,
   todaysGame: null,
   nextGame: null,
   startingDays: [],
@@ -82,6 +87,17 @@ describe("ChooseView", () => {
     ["commissioner", "Sam makes it · 1"],
   ] as const)("labels the Ready group for the %s route", (route, label) => {
     expect(render({}, route)).toContain(label);
+  });
+
+  it.each([
+    ["ACTIVE", "G slot · a swap forfeits"],
+    ["DAY_TO_DAY", "G slot · day-to-day · a swap forfeits"],
+  ] as const)("heads a starter who is %s without a stamp", (designation, line) => {
+    const text = render({ designation });
+
+    expect(text).toContain(line);
+    expect(text).not.toContain("OUT");
+    expect(text).not.toContain("SUSP");
   });
 
   it("offers a suspended starter's options like any other's, saying he's suspended", () => {

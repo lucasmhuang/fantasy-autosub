@@ -72,6 +72,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
       </header>
       <SwapPair view={view} />
       <EspnDayNotice view={view} zone={zone} now={now} />
+      <StillPlays starter={view.starter} />
       <BeforeRequestPoints view={view} zone={zone} />
       {changes.length > 0 && (
         <LineupChanges
@@ -115,12 +116,18 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
   );
 }
 
+const FINISHES: Partial<Record<Confirmable["starter"]["designation"], "out" | "suspended">> = {
+  OUT: "out",
+  SUSPENSION: "suspended",
+};
+
 function SwapPair({ view }: { view: Confirmable }) {
   const { starter, option } = view;
-  const suspended = starter.designation === "SUSPENSION";
+  const finish = FINISHES[starter.designation];
   const into = option.edit?.items.at(-1)?.toSlot ?? starter.slot;
-  // The corner shows his team's logo; the band names the team only where there's none.
+  // A corner shows the team's logo; the band names the team only where there's none, or a stamp.
   const incomingLogo = logoImageProps(option.proTeam, 26);
+  const outgoingLogo = finish === undefined ? logoImageProps(starter.proTeam, 26) : null;
   return (
     <section className="swap-pair" aria-label="The swap">
       <div>
@@ -132,8 +139,9 @@ function SwapPair({ view }: { view: Confirmable }) {
           face={faceImageProps(String(starter.playerId), 170, { eager: true })}
           number={forfeitText(starter.forfeitTenths)}
           numberLabel="Forfeits"
-          fact={`${starter.slot} · ${starter.proTeam}`}
-          finish={suspended ? "suspended" : "out"}
+          fact={`${starter.slot}${outgoingLogo === null ? ` · ${starter.proTeam}` : ""}`}
+          logo={outgoingLogo}
+          finish={finish}
         />
       </div>
       <div className="arrow" aria-hidden="true">
@@ -171,6 +179,16 @@ function EspnDayNotice({ view, zone, now }: { view: Confirmable; zone: string; n
   return (
     <Notice tone="info">
       {`This swap counts for ${label}: ESPN's day doesn't change until ${espnDayChangeTime(now, zone)}. ${surname(view.option.name)}'s points from earlier that day won't count.`}
+    </Notice>
+  );
+}
+
+// A starter who isn't OUT or suspended can still play this week: said before the tap.
+function StillPlays({ starter }: Pick<Confirmable, "starter">) {
+  if (FINISHES[starter.designation] !== undefined || starter.gamesLeft === 0) return null;
+  return (
+    <Notice tone="taken">
+      {`${surname(starter.name)} can still play this week, and those points won't count.`}
     </Notice>
   );
 }
