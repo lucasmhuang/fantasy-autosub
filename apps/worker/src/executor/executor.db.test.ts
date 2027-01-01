@@ -266,27 +266,39 @@ describe("the executor's pass", () => {
     }
   );
 
+  dbTest.for(["ACTIVE", "DAY_TO_DAY", "SUSPENSION", "QUESTIONABLE"])(
+    "claims a request filed while its starter was OUT, though ESPN now says %s",
+    async (status, { database }) => {
+      const setup = await setUp(database.connection);
+      setup.fake.setDesignation(TOWNS, status);
+      await insertQueued(setup, { designationAtRequest: "OUT" });
+
+      expect(await runExecutorPass(contextFor(setup))).toMatchObject({
+        kind: "claimed",
+        resumeAt: "lineup",
+      });
+    }
+  );
+
   dbTest(
-    "sends a request whose starter is no longer OUT to review as stale, writing nothing",
+    "claims a request whose starter's status changes between preflight's read and the claim",
     async ({ database }) => {
       const setup = await setUp(database.connection);
-      const requestId = await insertQueued(setup);
+      setup.fake.setDesignation(TOWNS, "OUT");
+      await insertQueued(setup);
+      const espn: ExecutorContext["espn"] = {
+        ...setup.fake.read,
+        getTeamWeek: async (teamId) => {
+          const read = await setup.fake.read.getTeamWeek(teamId);
+          setup.fake.setDesignation(TOWNS, "ACTIVE");
+          return read;
+        },
+      };
 
-      expect(await runExecutorPass(contextFor(setup))).toEqual({
-        kind: "sent_to_review",
-        reason: "stale",
+      expect(await runExecutorPass({ ...contextFor(setup), espn })).toMatchObject({
+        kind: "claimed",
+        resumeAt: "lineup",
       });
-
-      const { request, events } = await detailOf(setup, requestId);
-      expect(request).toMatchObject({ status: "needs_review", reviewReason: "stale" });
-      expect(events.at(-1)).toMatchObject({
-        eventType: "sent_to_review",
-        payload: { reason: "stale", detail: "designation_changed" },
-      });
-      expect(setup.fake.posts).toEqual([]);
-      expect((await outbox(setup)).map((email) => email.subject)).toEqual([
-        "Invented Hoopers needs you",
-      ]);
     }
   );
 
@@ -335,6 +347,9 @@ describe("the executor's pass", () => {
       expect(request).toMatchObject({ status: "needs_review", reviewReason: "stale" });
       expect(events.at(-1)?.payload).toEqual({ reason: "stale", detail: "no_edit_fits" });
       expect(setup.fake.posts).toHaveLength(1);
+      expect((await outbox(setup)).map((email) => email.subject)).toEqual([
+        "Invented Hoopers needs you",
+      ]);
     }
   );
 
@@ -494,34 +509,6 @@ describe("the executor's pass", () => {
 
       expect(result).toMatchObject({ kind: "claimed", resumeAt: "adjustment" });
       expect((await detailOf(setup, requestId)).request.status).toBe("executing");
-    }
-  );
-
-  dbTest("passes an approved suspension on SUSPENSION", async ({ database }) => {
-    const setup = await setUp(database.connection);
-    setup.fake.setDesignation(TOWNS, "SUSPENSION");
-    await insertQueued(setup, { designationAtRequest: "SUSPENSION" });
-
-    expect(await runExecutorPass(contextFor(setup))).toMatchObject({
-      kind: "claimed",
-      resumeAt: "lineup",
-    });
-  });
-
-  dbTest(
-    "passes an on-behalf request on ESPN's designation at its filing",
-    async ({ database }) => {
-      const setup = await setUp(database.connection);
-      await insertQueued(setup, {
-        kind: "on_behalf",
-        designationAtRequest: "OUT",
-        designationAtFiling: "ACTIVE",
-      });
-
-      expect(await runExecutorPass(contextFor(setup))).toMatchObject({
-        kind: "claimed",
-        resumeAt: "lineup",
-      });
     }
   );
 

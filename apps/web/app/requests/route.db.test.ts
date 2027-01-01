@@ -8,7 +8,7 @@ import {
   writeLeagueSettings,
 } from "@injurysub/db";
 import { formatMoment, PACIFIC } from "@injurysub/domain";
-import { createEspnReadClient, type ScenarioName } from "@injurysub/espn";
+import { createEspnReadClient, type PlayerDesignation, type ScenarioName } from "@injurysub/espn";
 import { cutConnectionAt } from "@injurysub/test-db";
 import { NextRequest } from "next/server";
 import { describe, expect } from "vitest";
@@ -42,14 +42,14 @@ function scripted(scenario: ScenarioName, change?: TeamWeekChange): void {
   setWebEspn(createEspnReadClient({ mode: "scripted", scenario }), change);
 }
 
-function withDesignation(playerId: number, status: "DAY_TO_DAY"): TeamWeekChange {
+function withDesignation(playerId: number, designation: PlayerDesignation): TeamWeekChange {
   return (read) => ({
     ...read,
     lineup: {
       ...read.lineup,
       starters: read.lineup.starters.map((slot) =>
         slot.player?.playerId === playerId
-          ? { ...slot, player: { ...slot.player, designation: { status } } }
+          ? { ...slot, player: { ...slot.player, designation } }
           : slot
       ),
     },
@@ -294,19 +294,46 @@ describe("POST /requests", () => {
     }
   });
 
+  webDbTest.for<[PlayerDesignation, string]>([
+    [{ status: "ACTIVE" }, "ACTIVE"],
+    [{ status: "DAY_TO_DAY" }, "DAY_TO_DAY"],
+    [{ status: "OUT" }, "OUT"],
+    [{ status: "SUSPENSION" }, "SUSPENSION"],
+    [{ status: "unrecognized", raw: "QUESTIONABLE" }, "QUESTIONABLE"],
+  ])(
+    "queues a swap whatever ESPN says of its starter: %s",
+    async ([designation, stored], { database }) => {
+      const { db } = database.connection;
+      scripted("one-out-starter", withDesignation(LILLARD, designation));
+      const token = await signedInTeam1(db);
+      await writeLeagueSettings(db, {
+        executionMode: "auto",
+        writeAllowlist: [1],
+        updatedBy: await insertInventedUser(db),
+        now: new Date(),
+        shownUpdatedAt: null,
+      });
+
+      await confirm(token, swap());
+
+      expect(await db.select().from(subRequests)).toMatchObject([
+        { status: "queued", reviewReason: null, designationAtRequest: stored },
+      ]);
+      expect(await db.select().from(emailOutbox)).toEqual([]);
+    }
+  );
+
   webDbTest(
-    "refuses, and records, a request whose starter is no longer OUT",
+    "refuses, and records, a request whose starter already left the lineup",
     async ({ database }) => {
       const { db } = database.connection;
-      scripted("one-out-starter", withDesignation(LILLARD, "DAY_TO_DAY"));
+      scripted("one-out-starter");
       const token = await signedInTeam1(db);
 
-      const response = await confirm(token, swap());
+      const response = await confirm(token, { ...swap(), injured: String(EDEY) });
 
       const rows = await db.select().from(subRequests);
-      expect(rows).toMatchObject([
-        { status: "refused", refusalReason: "not_out", designationAtRequest: "DAY_TO_DAY" },
-      ]);
+      expect(rows).toMatchObject([{ status: "refused", refusalReason: "injured_not_starting" }]);
       // IF-CONFIRM-7: the refusal's own page, kept in the history.
       const location = locationOf(response);
       expect(location.pathname).toBe(`/app/requests/${rows[0]?.requestId}`);

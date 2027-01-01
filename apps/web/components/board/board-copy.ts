@@ -139,14 +139,10 @@ export function optionCountLine(
   route: ReadyRoute,
   commissioner: string
 ): string {
-  const decides = `${commissioner} decides`;
-  if (route === "commissioner") return `${counts.readyNow + counts.review} ${decides}`;
-  if (counts.readyNow === 0) return `${counts.review} ${decides}`;
-  const ready =
-    route === "now"
-      ? `${counts.readyNow} ready now`
-      : `${counts.readyNow} ready once ${commissioner} approves`;
-  return counts.review === 0 ? ready : `${ready}, ${counts.review} more ${decides}`;
+  if (route === "commissioner") return `${counts.readyNow} ${commissioner} decides`;
+  return route === "now"
+    ? `${counts.readyNow} ready now`
+    : `${counts.readyNow} ready once ${commissioner} approves`;
 }
 
 export function requestPill(

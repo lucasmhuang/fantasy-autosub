@@ -48,38 +48,14 @@ function shortWeekday(isoDate: string): string {
 // The legends and hints that name the picks once made (FS-FILE-3 to -5).
 export function legendWords(picked: FilingPicked, context: Pick<FilingCopyContext, "manager">) {
   const who = asker(context.manager);
-  const starter = playerWord(picked.starter, "The starter");
   const replacement = playerWord(picked.replacement, "The replacement");
   const line = picked.day === null ? "his line that day" : `his ${longWeekday(picked.day)} line`;
   return {
-    status: `${possessive(starter)} status when ${who} asked`,
     game: `${possessive(replacement)} game when ${who} asked`,
     inProgress: `Enter his points before ${who} asked`,
     points: `${possessive(replacement)} points before ${who} asked`,
     pointsHint: `From ${line}, once that game is final on ESPN.`,
     day: `Day ${who} asked`,
-  };
-}
-
-const DESIGNATION_WORDS: Record<string, string> = {
-  OUT: "OUT",
-  SUSPENSION: "suspended",
-  DAY_TO_DAY: "day-to-day",
-  ACTIVE: "active",
-};
-
-// What ESPN shows of the starter, around the read's time, which the form keeps current
-// (FS-TIME-8).
-export function designationHint(
-  designation: string,
-  readAt: string,
-  zone: string
-): { before: string; time: string; after: string } {
-  const shows = DESIGNATION_WORDS[designation] ?? designation.toLowerCase().replaceAll("_", " ");
-  return {
-    before: `ESPN shows ${shows} now (`,
-    time: formatMoment(new Date(readAt), zone, "weekday"),
-    after: "). You're attesting what it showed then.",
   };
 }
 
@@ -103,7 +79,7 @@ const FIELD_SENTENCES: Record<string, (words: ErrorWords) => string> = {
     `That's before week ${week.number} started (${espnDayLabel(week.firstDate)}).`,
   "time.after_week": ({ context: { week } }) =>
     `That's after week ${week.number} ended (${espnDayLabel(week.lastDate)}).`,
-  "injured.missing": () => "Choose the injured starter.",
+  "injured.missing": () => "Choose the starter going out.",
   "replacement.missing": () => "Choose the replacement.",
   "enteredPoints.missing": ({ who, replacement }) =>
     `Enter ${possessive(replacement)} points before ${who} asked.`,

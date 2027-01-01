@@ -17,7 +17,6 @@ import {
   isMatchupWeekOver,
   isPlayoffPeriod,
   type LineupEdit,
-  optionHoldFor,
   planLineupEdit,
   type ReplacementOption,
   requestAmountTenths,
@@ -42,8 +41,8 @@ import { getWebEspn } from "./espn";
 import { getWebLogger } from "./logger";
 import { pacificCalendarDate } from "./pacific-time";
 
-export type OptionStatus = "ready_now" | "review_required" | "not_valid";
-export type OptionReason = "suspension" | "no_valid_lineup" | "taken";
+export type OptionStatus = "ready_now" | "not_valid";
+export type OptionReason = "no_valid_lineup" | "taken";
 export type OptionWarning = "no_games_left" | "already_scored";
 
 export type BoardLineupSlot = { slot: string; playerId: number | null; name: string | null };
@@ -90,7 +89,7 @@ export type BoardRequest = {
 // A day he started and played, by ESPN's day and its calendar date, with his points that day.
 export type StartingDay = { scoringPeriodId: number; date: string | null; points: number };
 
-export type OptionCounts = { readyNow: number; review: number; notValid: number };
+export type OptionCounts = { readyNow: number; notValid: number };
 
 export type BoardStarter = {
   playerId: number;
@@ -218,11 +217,7 @@ const NO_OUT_STARTER =
   "None of your starters are currently listed as OUT. If this just changed, give ESPN a few minutes to update and refresh.";
 const BASE_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const DAY_MS = 86_400_000;
-const STATUS_ORDER: Record<OptionStatus, number> = {
-  ready_now: 0,
-  review_required: 1,
-  not_valid: 2,
-};
+const STATUS_ORDER: Record<OptionStatus, number> = { ready_now: 0, not_valid: 1 };
 const NO_LINE: DayLine = {
   fantasyPoints: 0,
   points: 0,
@@ -550,7 +545,7 @@ function starterOf(context: BoardContext, slot: LineupSlot, revealAll: boolean):
   if (status !== "OUT" && status !== "SUSPENSION") return [];
 
   const request = context.requestsByInjured.get(player.playerId) ?? null;
-  const options = request === null ? optionsFor(context, player, status) : [];
+  const options = request === null ? optionsFor(context, player) : [];
   const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
   return [
     {
@@ -597,11 +592,7 @@ function startingDaysOf(context: BoardContext, playerId: number): StartingDay[] 
 
 function countsOf(options: readonly BoardOption[]): OptionCounts {
   const count = (status: OptionStatus) => options.filter((each) => each.status === status).length;
-  return {
-    readyNow: count("ready_now"),
-    review: count("review_required"),
-    notValid: count("not_valid"),
-  };
+  return { readyNow: count("ready_now"), notValid: count("not_valid") };
 }
 
 function requestOf(request: SubRequestRecord): BoardRequest {
@@ -616,11 +607,7 @@ function requestOf(request: SubRequestRecord): BoardRequest {
   };
 }
 
-function optionsFor(
-  context: BoardContext,
-  injured: LineupPlayer,
-  designation: "OUT" | "SUSPENSION"
-): BoardOption[] {
+function optionsFor(context: BoardContext, injured: LineupPlayer): BoardOption[] {
   const result = classifyReplacementOptions({
     lineup: context.read.lineup,
     injuredPlayerId: injured.playerId,
@@ -633,7 +620,7 @@ function optionsFor(
     )
   );
   return result.options
-    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!, designation))
+    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!))
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 }
 
@@ -641,8 +628,7 @@ function optionOf(
   context: BoardContext,
   injured: LineupPlayer,
   option: ReplacementOption,
-  player: LineupPlayer,
-  designation: "OUT" | "SUSPENSION"
+  player: LineupPlayer
 ): BoardOption {
   const outlook = context.outlooks.get(player.playerId);
   const edit = planLineupEdit({
@@ -650,7 +636,7 @@ function optionOf(
     injuredPlayerId: injured.playerId,
     replacementPlayerId: option.playerId,
   });
-  const { status, reason, takenFor } = statusOf(context, option.playerId, edit, designation);
+  const { status, reason, takenFor } = statusOf(context, option.playerId, edit);
   return {
     ...describePlayer(context, player),
     status,
@@ -682,23 +668,19 @@ type OptionStanding = {
   takenFor: string | null;
 };
 
-// As Confirm routes it (`optionHoldFor`): a suspended starter goes to the commissioner (D5, D9); any
-// other swap is Ready now, however many other starters move. A player another request still in
-// flight names, or one no lineup fits, is Not valid (Dec-D30); execution re-checks anyway (X7).
+// Ready now, however many other starters move; a player another live request names, or one no
+// lineup fits, is Not valid (Dec-D30). Execution re-checks anyway (X7).
 function statusOf(
   context: BoardContext,
   playerId: number,
-  edit: LineupEdit | null,
-  designation: "OUT" | "SUSPENSION"
+  edit: LineupEdit | null
 ): OptionStanding {
   const holding = inFlightRequestNaming(context.requests, playerId);
   if (holding !== null) {
     return { status: "not_valid", reason: "taken", takenFor: holding.injuredName };
   }
   if (edit === null) return { status: "not_valid", reason: "no_valid_lineup", takenFor: null };
-  const reason = optionHoldFor(designation);
-  const status = reason === null ? "ready_now" : "review_required";
-  return { status, reason, takenFor: null };
+  return { status: "ready_now", reason: null, takenFor: null };
 }
 
 function namedEdit(context: BoardContext, edit: LineupEdit): BoardEdit {

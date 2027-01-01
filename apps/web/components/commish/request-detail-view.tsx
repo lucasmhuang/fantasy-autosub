@@ -445,15 +445,18 @@ function FiledFor({ detail, reading }: { detail: Found; reading: Reading }) {
   const attested = (field: string) => (filing.attestedFields.includes(field) ? " · attested" : "");
   const time = (at: Date) => formatTime(at, reading);
   const rows: [string, string][] = [
-    [`${manager} asked`, `${time(filing.statedMoment)}${attested("requestMoment")}`],
+    [`${manager} asked`, time(filing.statedMoment)],
     ["You filed it", time(filing.filedAt)],
-    [`${surname(request.injuredName)} then`, `${filing.designation}${attested("designation")}`],
-    ["ESPN at filing", filing.designationAtFiling ?? "Not read"],
   ];
+  // Only a request filed while the form asked for the starter's status has it attested.
+  if (filing.attestedFields.includes("designation")) {
+    rows.push([`${surname(request.injuredName)} then`, `${filing.designation} · attested`]);
+  }
+  rows.push(["ESPN at filing", filing.designationAtFiling ?? "Not read"]);
   if (filing.replacementGame !== null) {
     rows.push([
       `${surname(request.replacementName)}'s game then`,
-      `${GAME_WORDS[filing.replacementGame]}${attested("replacementGame")}`,
+      `${GAME_WORDS[filing.replacementGame]}${attested("replacement_game")}`,
     ]);
   }
   if (filing.enteredTenths !== null) {

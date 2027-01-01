@@ -26,7 +26,6 @@ export type OnBehalfResult =
   | { status: "recorded"; requestId: string }
   | { status: "not_filed"; errors: FilingFieldError[]; refusal: RequestRefusalReason | null };
 
-const DESIGNATIONS = ["OUT", "SUSPENSION"] as const;
 const GAME_STATES = ["not_started", "ended", "in_progress"] as const;
 const PLAYER_ID = /^\d{1,12}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -162,19 +161,17 @@ type ParsedFiling = {
 };
 
 // The form's answers and what's wrong with each. Null for what the form never offers (a team
-// outside the league, an unknown zone, designation or game state, a malformed key): that post
-// didn't come from the form.
+// outside the league, an unknown zone or game state, a malformed key): that post didn't come from
+// the form.
 function parseFiling(form: FormData, now: Date): ParsedFiling | null {
   const teamId = Number(form.get("team"));
   const key = form.get("idempotencyKey");
   const zone = postedZone(form);
-  const designation = DESIGNATIONS.find((each) => each === form.get("designation"));
   const replacementGame = GAME_STATES.find((state) => state === form.get("replacementGame"));
   if (!LEAGUE_TEAM_IDS.includes(teamId) || typeof key !== "string" || !IDEMPOTENCY_KEY.test(key)) {
     return null;
   }
   if (zone === null || replacementGame === undefined) return null;
-  if (designation === undefined) return null;
 
   const injured = playerAnswer(form, "injured");
   const replacement = playerAnswer(form, "replacement");
@@ -191,7 +188,7 @@ function parseFiling(form: FormData, now: Date): ParsedFiling | null {
     injured === null || replacement === null
       ? null
       : { injuredId: injured, replacementId: replacement, idempotencyKey: key };
-  const attestation = { designation, replacementGame, ...points.answer };
+  const attestation = { replacementGame, ...points.answer };
   return { teamId, ids, moment: when.moment, attestation, errors };
 }
 

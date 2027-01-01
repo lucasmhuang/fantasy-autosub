@@ -211,31 +211,35 @@ describe("CommissionerRequestView", () => {
     expect(textOf(html)).toContain("Mark reversed");
   });
 
+  const filing = {
+    statedMoment: t,
+    filedAt: t,
+    designation: "ACTIVE",
+    designationAtFiling: "ACTIVE",
+    replacementGame: "in_progress" as const,
+    enteredTenths: 57,
+    note: "Texted with a screenshot.",
+    attestedFields: ["replacement_game", "points_at_request"],
+  };
+
   it("shows what was attested on a request filed on a manager's behalf", () => {
-    const text = textOf(
-      render(
-        view(
-          { kind: "on_behalf" },
-          {
-            filing: {
-              statedMoment: t,
-              filedAt: t,
-              designation: "OUT",
-              designationAtFiling: "OUT",
-              replacementGame: "in_progress",
-              enteredTenths: 57,
-              note: "Texted with a screenshot.",
-              attestedFields: ["designation", "replacementGame"],
-            },
-          }
-        )
-      )
-    );
+    const text = textOf(render(view({ kind: "on_behalf" }, { filing })));
 
     expect(text).toContain("Filed for Marcus");
-    expect(text).toContain("Lillard thenOUT · attested");
+    expect(text).toContain("ESPN at filingACTIVE");
+    expect(text).not.toContain("Lillard then");
+    expect(text).toContain("Fears's game thenIn progress · attested");
     expect(text).toContain("Fears's points before5.7 · entered by hand");
     expect(text).toContain("Texted with a screenshot.");
+  });
+
+  // Filed while the form asked whether the starter was OUT.
+  it("still shows a starter's status an older filing attested", () => {
+    const older = { ...filing, designation: "OUT", attestedFields: ["designation"] };
+
+    expect(textOf(render(view({ kind: "on_behalf" }, { filing: older })))).toContain(
+      "Lillard thenOUT · attested"
+    );
   });
 
   it("marks an alert email that didn't go out", () => {

@@ -81,7 +81,7 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   request: null,
   options: [option()],
   hiddenOptionCount: 0,
-  optionCounts: { readyNow: 1, review: 0, notValid: 0 },
+  optionCounts: { readyNow: 1, notValid: 0 },
   ...fields,
 });
 
@@ -202,7 +202,7 @@ describe("BoardView: one OUT starter", () => {
         outStarters: [
           starter({
             options: [],
-            optionCounts: { readyNow: 0, review: 0, notValid: 0 },
+            optionCounts: { readyNow: 0, notValid: 0 },
             request: {
               requestId: "22222222-2222-4222-8222-222222222222",
               status: "executing",
@@ -225,9 +225,7 @@ describe("BoardView: one OUT starter", () => {
   it("says no bench player fits, and that the commissioner can look further", () => {
     const html = view({
       board: found({
-        outStarters: [
-          starter({ options: [], optionCounts: { readyNow: 0, review: 0, notValid: 2 } }),
-        ],
+        outStarters: [starter({ options: [], optionCounts: { readyNow: 0, notValid: 2 } })],
       }),
     });
 

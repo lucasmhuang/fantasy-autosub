@@ -3,9 +3,7 @@ import { type RoutingInput, routeRequest, writeGateFor } from "./routing";
 
 function routing(overrides: Partial<RoutingInput> = {}): RoutingInput {
   return {
-    kind: "substitution",
     teamId: 5,
-    injuredDesignation: "OUT",
     period: { isPlayoffs: false, hasOpponent: true },
     allowlist: [1, 5],
     mode: "auto",
@@ -18,12 +16,8 @@ describe("routeRequest", () => {
     expect(routeRequest(routing())).toEqual({ status: "queued", reviewReason: null });
   });
 
-  it("waits for approval in approval-required mode, an on-behalf request included", () => {
+  it("waits for approval in approval-required mode", () => {
     expect(routeRequest(routing({ mode: "approval_required" }))).toEqual({
-      status: "awaiting_approval",
-      reviewReason: null,
-    });
-    expect(routeRequest(routing({ kind: "on_behalf", mode: "approval_required" }))).toEqual({
       status: "awaiting_approval",
       reviewReason: null,
     });
@@ -43,10 +37,7 @@ describe("routeRequest", () => {
     });
   });
 
-  it("sends a suspension, a playoff week or a bye to the commissioner before the gates", () => {
-    expect(routeRequest(routing({ injuredDesignation: "SUSPENSION" }))).toMatchObject({
-      reviewReason: "suspension",
-    });
+  it("sends a playoff week or a bye to the commissioner before the gates", () => {
     expect(
       routeRequest(routing({ period: { isPlayoffs: true, hasOpponent: true } }))
     ).toMatchObject({
@@ -57,35 +48,8 @@ describe("routeRequest", () => {
     ).toMatchObject({
       reviewReason: "playoffs",
     });
-    expect(routeRequest(routing({ injuredDesignation: "SUSPENSION", allowlist: [] }))).toEqual({
-      status: "needs_review",
-      reviewReason: "suspension",
-    });
-  });
-
-  it("routes the proving request by the gates alone, whatever its starter's designation", () => {
     expect(
-      routeRequest(
-        routing({
-          kind: "proving",
-          teamId: 1,
-          injuredDesignation: "SUSPENSION",
-          mode: "approval_required",
-        })
-      )
-    ).toEqual({ status: "awaiting_approval", reviewReason: null });
-  });
-
-  it("holds a proving request in a week without an opponent, whose side can't take the test adjustment", () => {
-    expect(
-      routeRequest(
-        routing({ kind: "proving", teamId: 1, period: { isPlayoffs: false, hasOpponent: false } })
-      )
-    ).toEqual({ status: "needs_review", reviewReason: "playoffs" });
-    expect(
-      routeRequest(
-        routing({ kind: "proving", teamId: 1, period: { isPlayoffs: true, hasOpponent: true } })
-      )
+      routeRequest(routing({ period: { isPlayoffs: true, hasOpponent: true }, allowlist: [] }))
     ).toEqual({ status: "needs_review", reviewReason: "playoffs" });
   });
 });

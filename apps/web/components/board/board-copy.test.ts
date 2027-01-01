@@ -192,21 +192,10 @@ describe("startingDayText and signedPoints", () => {
 
 describe("optionCountLine and readyGroupLabel", () => {
   it("counts the options each way, as the league's mode routes them", () => {
-    expect(optionCountLine({ readyNow: 3, review: 1, notValid: 2 }, "now", "Sam")).toBe(
-      "3 ready now, 1 more Sam decides"
-    );
-    expect(optionCountLine({ readyNow: 2, review: 0, notValid: 0 }, "now", "Sam")).toBe(
-      "2 ready now"
-    );
-    expect(optionCountLine({ readyNow: 2, review: 1, notValid: 0 }, "approval", "Sam")).toBe(
-      "2 ready once Sam approves, 1 more Sam decides"
-    );
-    expect(optionCountLine({ readyNow: 2, review: 1, notValid: 0 }, "commissioner", "Sam")).toBe(
-      "3 Sam decides"
-    );
-    expect(optionCountLine({ readyNow: 0, review: 2, notValid: 0 }, "now", "Sam")).toBe(
-      "2 Sam decides"
-    );
+    const counts = { readyNow: 2, notValid: 3 };
+    expect(optionCountLine(counts, "now", "Sam")).toBe("2 ready now");
+    expect(optionCountLine(counts, "approval", "Sam")).toBe("2 ready once Sam approves");
+    expect(optionCountLine(counts, "commissioner", "Sam")).toBe("2 Sam decides");
     expect(readyGroupLabel("now", "Sam")).toBe("Ready now");
     expect(readyGroupLabel("approval", "Sam")).toBe("Ready once Sam approves");
     expect(readyGroupLabel("commissioner", "Sam")).toBe("Sam makes it");

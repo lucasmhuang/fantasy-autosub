@@ -12,7 +12,6 @@ export type FilingRosterRow = { slot: string; player: NonNullable<BoardRosterRow
 export type FilingLineup =
   | {
       status: "form";
-      readAt: string;
       week: { number: number };
       opponent: string | null;
       starters: FilingRosterRow[];
@@ -74,7 +73,6 @@ function lineupOf(
   if (ids.length === 0) return { status: "espn_unreadable" };
   return {
     status: "form",
-    readAt: board.readAt,
     week: { number: board.week.matchupPeriodId },
     opponent: opponentName(board, names),
     starters: rostered(board.roster.starters),

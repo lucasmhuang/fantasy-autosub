@@ -5,16 +5,12 @@ import type { SubRequestKind } from "./lifecycle";
 import { type LineupEdit, planLineupEdit } from "./lineup-edit";
 import { PROVING_TEAM_ID } from "./proving";
 
-// ESPN's injury designations, and anything else it might send.
-export type DesignationStatus = "ACTIVE" | "DAY_TO_DAY" | "OUT" | "SUSPENSION" | "unrecognized";
-
 export type RequestEvaluationInput = {
   kind: SubRequestKind;
   requester: { role: UserRole; teamId: number | null };
   teamId: number;
   lineup: ClassifiableLineup;
   injuredPlayerId: number;
-  injuredDesignation: DesignationStatus;
   replacementPlayerId: number;
   replacementDay: { tipAt: Date | null; currentTenths: number; final: boolean };
   week: {
@@ -50,6 +46,7 @@ export const requestRefusalReasons = [
   "week_over",
   "after_final_game",
   "injured_not_starting",
+  // Kept for requests refused while only an OUT or suspended starter could be swapped.
   "not_out",
   "replacement_not_on_bench",
   "replacement_cannot_start",
@@ -68,7 +65,10 @@ export function isRequestRefusalReason(value: string): value is RequestRefusalRe
   return (requestRefusalReasons as readonly string[]).includes(value);
 }
 
-type Refusal = Exclude<RequestRefusalReason, "active_request_exists" | "replacement_in_flight">;
+type Refusal = Exclude<
+  RequestRefusalReason,
+  "active_request_exists" | "replacement_in_flight" | "not_out"
+>;
 
 export type RequestEvaluation =
   | { outcome: "refused"; reason: Refusal }
@@ -101,8 +101,8 @@ export function inFlightRequestNaming(
 }
 
 // Whether a request may be recorded, judged on ESPN's state as the caller read it: ESPN's day,
-// never the clock's date. An on-behalf request is judged at its stated moment on the
-// commissioner's attestation; the proving request skips the OUT check.
+// never the clock's date. Any starter may go out, whatever ESPN says of his health. An on-behalf
+// request is judged at its stated moment on the commissioner's attestation.
 export function evaluateRequest(input: RequestEvaluationInput): RequestEvaluation {
   const refusal = requesterRefusal(input) ?? weekRefusal(input) ?? playerRefusal(input);
   if (refusal !== null) return { outcome: "refused", reason: refusal };
@@ -165,11 +165,6 @@ function playerRefusal(input: RequestEvaluationInput): Refusal | null {
   const { lineup } = input;
   const starting = lineup.starters.some(({ player }) => player?.playerId === input.injuredPlayerId);
   if (!starting) return "injured_not_starting";
-  const designationAllowed =
-    input.kind === "proving" ||
-    input.injuredDesignation === "OUT" ||
-    input.injuredDesignation === "SUSPENSION";
-  if (!designationAllowed) return "not_out";
   const benched = lineup.bench.some(({ player }) => player?.playerId === input.replacementPlayerId);
   return benched ? null : "replacement_not_on_bench";
 }

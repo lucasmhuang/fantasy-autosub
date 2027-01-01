@@ -19,7 +19,7 @@ type GroupsProps = {
   grid: string;
 };
 
-// One option as a card: Confirm for a Ready or commissioner's option, nothing for a Not valid one.
+// One option as a card: Confirm for a Ready one, nothing for a Not valid one.
 export function OptionCardFor(
   props: Omit<GroupsProps, "options" | "grid"> & { option: BoardOption }
 ) {
@@ -49,33 +49,22 @@ export function OptionCardFor(
   );
 }
 
-// The Ready options under the league's route, then the commissioner's; Not valid ones are the
-// consumer's (Choose shows them behind a disclosure).
+// The Ready options under the league's route; Not valid ones are the consumer's (Choose shows them
+// behind a disclosure).
 export function OptionGroups(props: GroupsProps) {
   const ready = props.options.filter((each) => each.status === "ready_now");
-  const review = props.options.filter((each) => each.status === "review_required");
-  const group = (key: string, label: string, tone: "ok" | "wait", options: BoardOption[]) =>
-    options.length === 0 ? null : (
-      <section aria-labelledby={`h-${key}`} className="stack-8">
-        <SectionHeader id={`h-${key}`} tone={tone}>
-          {`${label} · ${options.length}`}
-        </SectionHeader>
-        <div className={props.grid}>
-          {options.map((option) => (
-            <OptionCardFor key={option.playerId} {...props} option={option} />
-          ))}
-        </div>
-      </section>
-    );
+  if (ready.length === 0) return null;
+  const label = readyGroupLabel(props.route, props.commissioner);
   return (
-    <>
-      {group(
-        "ready",
-        readyGroupLabel(props.route, props.commissioner),
-        props.route === "now" ? "ok" : "wait",
-        ready
-      )}
-      {group("review", `${props.commissioner} decides`, "wait", review)}
-    </>
+    <section aria-labelledby="h-ready" className="stack-8">
+      <SectionHeader id="h-ready" tone={props.route === "now" ? "ok" : "wait"}>
+        {`${label} · ${ready.length}`}
+      </SectionHeader>
+      <div className={props.grid}>
+        {ready.map((option) => (
+          <OptionCardFor key={option.playerId} {...props} option={option} />
+        ))}
+      </div>
+    </section>
   );
 }

@@ -29,7 +29,7 @@ const starter: BoardStarter = {
   request: null,
   options: [],
   hiddenOptionCount: 0,
-  optionCounts: { readyNow: 1, review: 0, notValid: 0 },
+  optionCounts: { readyNow: 1, notValid: 0 },
 };
 
 const option: BoardOption = {

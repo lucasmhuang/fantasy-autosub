@@ -54,7 +54,6 @@ function file(token: string, fields: Record<string, string> = {}, accept?: strin
     replacement: "5144091",
     day: moment.slice(0, 10),
     time: moment.slice(11),
-    designation: "OUT",
     replacementGame: "not_started",
     idempotencyKey: randomUUID(),
     zone: "America/Los_Angeles",
@@ -76,6 +75,19 @@ describe("POST /commish/requests/file", () => {
     expect(new URL(response.headers.get("location") ?? "").pathname).toBe(
       `/commish/requests/${request?.requestId}`
     );
+  });
+
+  // A form opened before the deploy still asks for the starter's status.
+  webDbTest("files a post still carrying the old status answer", async ({ database }) => {
+    const { db } = database.connection;
+    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
+    const userId = await insertInventedUser(db, { role: "commissioner" });
+
+    await file(await insertSession(db, userId, new Date()), { designation: "SUSPENSION" });
+
+    expect(await db.select().from(subRequests)).toMatchObject([
+      { kind: "on_behalf", designationAtRequest: "OUT", attestedFields: ["replacement_game"] },
+    ]);
   });
 
   webDbTest("refuses a manager's filing, recording nothing", async ({ database }) => {
@@ -199,7 +211,6 @@ describe("the filing form and its route", () => {
     replacement: "5144091",
     day,
     time,
-    designation: "OUT",
     replacementGame: "not_started",
   };
 

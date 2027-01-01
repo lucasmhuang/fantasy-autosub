@@ -1,5 +1,5 @@
 import { readLeagueSettings, writeLeagueSettings } from "@injurysub/db";
-import { planLineupEdit, routeRequest } from "@injurysub/domain";
+import { planLineupEdit } from "@injurysub/domain";
 import {
   createEspnReadClient,
   EspnError,
@@ -276,7 +276,7 @@ describe("loadTeamBoard", () => {
 
     expect(options.map((option) => option.playerId).sort()).toEqual([...BENCH].sort());
     expect(options.some((option) => IR.includes(option.playerId))).toBe(false);
-    const ranks = { ready_now: 0, review_required: 1, not_valid: 2 } as const;
+    const ranks = { ready_now: 0, not_valid: 1 } as const;
     const statusRanks = options.map((option) => ranks[option.status]);
     expect(statusRanks).toEqual([...statusRanks].sort((a, b) => a - b));
     const fears = options.find((option) => option.playerId === FEARS);
@@ -343,7 +343,7 @@ describe("loadTeamBoard", () => {
   });
 
   webDbTest(
-    "shows each option as Confirm would route it, whether it moves no, one or two other starters",
+    "offers each option as Ready now, whether it moves no, one or two other starters",
     async () => {
       const movedStarters = new Set<number>();
       for (const change of [undefined, utilGuardForwardOnly]) {
@@ -366,15 +366,7 @@ describe("loadTeamBoard", () => {
           });
           if (edit === null) throw new Error(`no edit for ${option.playerId}`);
           movedStarters.add(edit.movedStarters);
-          const routed = routeRequest({
-            kind: "substitution",
-            teamId: 1,
-            injuredDesignation: "OUT",
-            period: { isPlayoffs: false, hasOpponent: true },
-            allowlist: [1],
-            mode: "auto",
-          });
-          expect(option.status).toBe(routed.status === "queued" ? "ready_now" : "review_required");
+          expect(option.status).toBe("ready_now");
         }
       }
       expect([...movedStarters].sort()).toEqual([0, 1, 2]);
@@ -446,7 +438,7 @@ describe("loadTeamBoard", () => {
     for (const each of board.outStarters) expect(each.options.length).toBeGreaterThan(0);
   });
 
-  webDbTest("lists a suspended starter apart, every option for the commissioner", async () => {
+  webDbTest("lists a suspended starter apart, his options like any other's", async () => {
     scripted("suspended-starter");
 
     const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
@@ -456,7 +448,7 @@ describe("loadTeamBoard", () => {
     expect(lillard.designation).toBe("SUSPENSION");
     expect(lillard.options.length).toBeGreaterThan(0);
     for (const option of lillard.options) {
-      expect(option).toMatchObject({ status: "review_required", reason: "suspension" });
+      expect(option).toMatchObject({ status: "ready_now", reason: null });
     }
   });
 
@@ -806,8 +798,8 @@ describe("loadTeamBoard: the roster", () => {
         { scoringPeriodId: 7, date: "2026-10-26", points: 30.5 },
         { scoringPeriodId: 8, date: "2026-10-27", points: 12 },
       ]);
-      const { readyNow, review, notValid } = lillard.optionCounts;
-      expect(readyNow + review + notValid).toBe(BENCH.length);
+      const { readyNow, notValid } = lillard.optionCounts;
+      expect(readyNow + notValid).toBe(BENCH.length);
       expect(readyNow).toBe(lillard.options.filter((each) => each.status === "ready_now").length);
     }
   );

@@ -69,9 +69,7 @@ function warningNote(
 
 // The card's spoken label: his full name and where picking him goes.
 export function optionLabel(option: BoardOption, route: ReadyRoute, commissioner: string): string {
-  if (option.status !== "ready_now" || route === "commissioner") {
-    return `${option.name}, ${commissioner} decides`;
-  }
+  if (route === "commissioner") return `${option.name}, ${commissioner} decides`;
   return route === "now"
     ? `${option.name}, ready now`
     : `${option.name}, ready once ${commissioner} approves`;

@@ -104,7 +104,6 @@ describe("the filing form for a team", () => {
     expect([...new Set(form?.fields.map((field) => field.name))].sort()).toEqual(
       [
         "day",
-        "designation",
         "idempotencyKey",
         "injured",
         "replacement",
@@ -117,7 +116,7 @@ describe("the filing form for a team", () => {
     const text = await pageText(page);
     expect(text).toContain("File for a manager");
     expect(text).toMatch(/Week \d+, vs /);
-    expect(text).toContain("Injured starter");
+    expect(text).toContain("Starter going out");
     expect(text).toContain("Replacement from the bench");
     expect(text).toContain("File request");
   });
@@ -223,7 +222,6 @@ describe("a request filed for a manager", () => {
       replacement: "5144091",
       day: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(now),
       time: "00:00",
-      designation: "OUT",
       replacementGame: "not_started",
       idempotencyKey: crypto.randomUUID(),
       zone: "America/Los_Angeles",
@@ -275,7 +273,7 @@ describe("the filing page's automation line", () => {
   });
 });
 
-// FS-FILE-2, FS-FILE-4: each starter's ESPN designation, and what can be attested.
+// FS-FILE-2: each starter's ESPN designation, and what can be attested.
 describe("the filing form's players and attestation", () => {
   webDbTest("pills the OUT starter and offers each attestation", async ({ database }) => {
     const { db } = database.connection;
@@ -292,10 +290,9 @@ describe("the filing form's players and attestation", () => {
       markup.indexOf("Damian Lillard") + 600
     );
     expect(lillard).toContain("pill-out");
+    expect(text).not.toContain("status when");
     expect(markup).not.toContain("Checked against the tip time");
     for (const words of [
-      "OUT",
-      "Suspended",
       "Hadn't started",
       "Had ended",
       "Nothing after the request can count",

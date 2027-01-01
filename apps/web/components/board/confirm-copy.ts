@@ -4,25 +4,9 @@ import {
   type UnknownEarlierSwap,
 } from "@injurysub/domain";
 import type { AdjustmentLine, WeekStripProps } from "@injurysub/ui";
-import type { BoardDay, BoardEdit, OptionStatus } from "../../lib/server/board";
-import { type ReadyRoute, signedPoints } from "./board-copy";
+import type { BoardDay, BoardEdit } from "../../lib/server/board";
+import { type ReadyRoute, readyGroupLabel, signedPoints } from "./board-copy";
 import { surname, swapName } from "./option-copy";
-
-// How a confirmed request goes: sent at once, once approved, made by hand (automation off for the
-// team, or a playoff week), or decided by the commissioner (a suspension).
-export type ConfirmRoute = "now" | "approval" | "off" | "review";
-
-export function confirmRoute(status: OptionStatus, route: ReadyRoute): ConfirmRoute {
-  if (route === "commissioner") return "off";
-  return status === "ready_now" ? route : "review";
-}
-
-function routeLabel(route: ConfirmRoute, commissioner: string): string {
-  if (route === "now") return "Ready now";
-  if (route === "approval") return `Ready once ${commissioner} approves`;
-  if (route === "off") return `${commissioner} makes it`;
-  return `${commissioner} decides`;
-}
 
 function shape(edit: BoardEdit) {
   const injured = edit.items[0];
@@ -41,21 +25,17 @@ function roomMade([first, ...rest]: BoardEdit["items"]): string {
   return `${[moved.slice(0, -1).join(", "), moved.at(-1)].filter(Boolean).join(" and ")} to make room`;
 }
 
-export function confirmSubtitle(
-  route: ConfirmRoute,
-  edit: BoardEdit,
-  commissioner: string
-): string {
+export function confirmSubtitle(route: ReadyRoute, edit: BoardEdit, commissioner: string): string {
   const { injured, replacement, moves, openSlot } = shape(edit);
   let kind: string;
   if (moves.length > 0) kind = roomMade(moves);
   else if (openSlot) kind = `takes the open ${replacement?.toSlot ?? ""}`;
   else kind = `a straight swap into ${injured?.fromSlot ?? ""}`;
-  return `${routeLabel(route, commissioner)} · ${kind}`;
+  return `${readyGroupLabel(route, commissioner)} · ${kind}`;
 }
 
 export function confirmButtonLabel(
-  route: ConfirmRoute,
+  route: ReadyRoute,
   // Null when the commissioner sets it.
   amount: string | null,
   commissioner: string,
@@ -69,7 +49,7 @@ export function confirmButtonLabel(
 }
 
 type AfterCase = {
-  route: ConfirmRoute;
+  route: ReadyRoute;
   edit: BoardEdit;
   amount: string;
   // Anything is owed, and the adjustment isn't held while the league's rules differ.
@@ -83,10 +63,10 @@ type AfterCase = {
 // this says only when the swap goes and what posts with it (copy table 2, B).
 export function afterYouConfirm(at: AfterCase, commissioner: string): string {
   const coming = surname(shape(at.edit).replacement?.name ?? "");
-  if (at.route === "approval" || at.route === "review") {
+  if (at.route === "approval") {
     return `Nothing changes on ESPN until ${commissioner} approves. ${coming}'s points count from now either way.`;
   }
-  if (at.route === "off") {
+  if (at.route === "commissioner") {
     return `${commissioner} settles it by hand. ${coming}'s points count from now.`;
   }
   if (at.unknown) return `The swap goes to ESPN now. ${commissioner} sets the adjustment.`;
@@ -105,7 +85,7 @@ export type ChangeRow = {
 
 // The lineup changes beyond a straight swap: each moved starter, the replacement, then the
 // injured starter to the bench. A straight swap needs none: the cards say it.
-export function lineupChangeRows(edit: BoardEdit, review: boolean): ChangeRow[] {
+export function lineupChangeRows(edit: BoardEdit): ChangeRow[] {
   const { injured, replacement, moves, openSlot } = shape(edit);
   if (injured === undefined || replacement === undefined || (moves.length === 0 && !openSlot)) {
     return [];
@@ -114,9 +94,7 @@ export function lineupChangeRows(edit: BoardEdit, review: boolean): ChangeRow[] 
     playerId: move.playerId,
     slot: move.toSlot,
     name: move.name,
-    text: review
-      ? `Moves from ${move.fromSlot}.`
-      : `Moves from ${move.fromSlot}. His points count either way.`,
+    text: `Moves from ${move.fromSlot}. His points count either way.`,
     bench: false,
   }));
   return [

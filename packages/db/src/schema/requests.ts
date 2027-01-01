@@ -120,8 +120,9 @@ export const subRequests = pgTable(
     filedAt: timestamp("filed_at", { withTimezone: true }).notNull(),
     // ESPN's day at the request moment, never the clock's date.
     requestDay: integer("request_day").notNull(),
-    // ESPN's designations as read (text: ESPN may send one the app doesn't know). The one at
-    // filing is set only for an on-behalf request, whose designation at the moment is attested.
+    // The starter's designation as ESPN sent it when the request was filed (text: ESPN may send
+    // one the app doesn't know). Older on-behalf requests hold the one the commissioner attested,
+    // with ESPN's own beside it.
     designationAtRequest: text("designation_at_request").notNull(),
     designationAtFiling: text("designation_at_filing"),
     replacementPointsAtRequestTenths: integer("replacement_points_at_request_tenths"),

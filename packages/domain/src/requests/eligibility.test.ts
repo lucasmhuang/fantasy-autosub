@@ -47,7 +47,6 @@ function request(overrides: Partial<RequestEvaluationInput> = {}): RequestEvalua
     teamId: 5,
     lineup: teamFiveLineup,
     injuredPlayerId: 2,
-    injuredDesignation: "OUT",
     replacementPlayerId: 20,
     replacementDay: { tipAt: new Date("2026-10-28T03:00:00Z"), currentTenths: 0, final: false },
     week: { requestDay: 8, lastDay: 13, concluded: false, lastDayLatestTipAt: null },
@@ -61,7 +60,7 @@ function request(overrides: Partial<RequestEvaluationInput> = {}): RequestEvalua
 }
 
 describe("evaluateRequest: substitutions", () => {
-  it("accepts an OUT starter and a bench player who fits his slot, with the live points at the request", () => {
+  it("accepts a starter and a bench player who fits his slot, with the live points at the request", () => {
     const result = evaluateRequest(
       request({ replacementDay: { tipAt: confirmedAt, currentTenths: 80, final: false } })
     );
@@ -76,19 +75,6 @@ describe("evaluateRequest: substitutions", () => {
         movedStarters: 0,
       },
       pointsAtRequest: { tenths: 80, source: "observed" },
-    });
-  });
-
-  it("refuses a starter no longer listed as OUT", () => {
-    expect(evaluateRequest(request({ injuredDesignation: "DAY_TO_DAY" }))).toEqual({
-      outcome: "refused",
-      reason: "not_out",
-    });
-  });
-
-  it("accepts a suspended starter, for the commissioner to decide", () => {
-    expect(evaluateRequest(request({ injuredDesignation: "SUSPENSION" }))).toMatchObject({
-      outcome: "valid",
     });
   });
 
@@ -305,12 +291,11 @@ describe("evaluateRequest: the proving request", () => {
       kind: "proving",
       requester: commissioner,
       teamId: 1,
-      injuredDesignation: "ACTIVE",
       ...overrides,
     });
   }
 
-  it("accepts any starter on team 1 from the commissioner, skipping the OUT check", () => {
+  it("accepts any starter on team 1 from the commissioner", () => {
     expect(evaluateRequest(proving())).toMatchObject({ outcome: "valid" });
   });
 

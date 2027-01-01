@@ -20,7 +20,6 @@ import {
   adjustmentKind,
   afterYouConfirm,
   confirmButtonLabel,
-  confirmRoute,
   confirmSubtitle,
   lineupChangeRows,
   unknownAdjustment,
@@ -46,13 +45,13 @@ const PUBLIC =
 // Confirm: the swap, the adjustment it would post, what happens next, and the one action.
 export function ConfirmView({ view, zone, now, commissionerName, notice }: ConfirmViewProps) {
   const commissioner = commissionerWord(commissionerName);
-  const route = confirmRoute(view.option.status, view.route);
+  const { route } = view;
   const edit = view.option.edit ?? { items: [], movedStarters: 0 };
   const amount = signedPoints(view.projection?.totalTenths ?? 0);
   const unknown = view.unknownEarlier !== null;
   const owed = (view.projection?.totalTenths ?? 0) !== 0;
   const chooseHref = `/app/requests/new?injured=${view.starter.playerId}`;
-  const changes = lineupChangeRows(edit, route === "review");
+  const changes = lineupChangeRows(edit);
   return (
     <div className="page flow">
       {view.changedFrom === null ? (
@@ -84,7 +83,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
           }))}
         />
       )}
-      <Adjustment view={view} route={route} commissioner={commissioner} />
+      <Adjustment view={view} commissioner={commissioner} />
       <section className="after" aria-labelledby="h-after">
         <SectionHeader id="h-after">After you confirm</SectionHeader>
         <p>
@@ -195,8 +194,7 @@ function BeforeRequestPoints({ view, zone }: { view: Confirmable; zone: string }
   );
 }
 
-function Adjustment(props: { view: Confirmable; route: string; commissioner: string }) {
-  const { view, commissioner } = props;
+function Adjustment({ view, commissioner }: { view: Confirmable; commissioner: string }) {
   if (view.unknownEarlier !== null) {
     return <Notice tone="wait">{unknownAdjustment(view.unknownEarlier, commissioner)}</Notice>;
   }
@@ -231,11 +229,7 @@ function Adjustment(props: { view: Confirmable; route: string; commissioner: str
         };
       })}
       strip={<WeekStrip {...weekStrip(view.week.days, netByDay)} />}
-      foot={
-        props.route === "review" || total === 0
-          ? "Can change until the swap shows on ESPN."
-          : PUBLIC
-      }
+      foot={total === 0 ? "Can change until the swap shows on ESPN." : PUBLIC}
     />
   );
 }

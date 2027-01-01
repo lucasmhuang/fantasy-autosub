@@ -68,6 +68,19 @@ const sharpeOnDay7: TeamWeekChange = (read) => ({
   ),
 });
 
+// He plays: ESPN shows the starter ACTIVE.
+const lillardActive: TeamWeekChange = (read) => ({
+  ...read,
+  lineup: {
+    ...read.lineup,
+    starters: read.lineup.starters.map((slot) =>
+      slot.player?.playerId === LILLARD
+        ? { ...slot, player: { ...slot.player, designation: { status: "ACTIVE" } } }
+        : slot
+    ),
+  },
+});
+
 function scripted(change?: TeamWeekChange): void {
   setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }), change);
 }
@@ -85,7 +98,6 @@ function filing(fields: Record<string, string>): FormData {
     team: "1",
     injured: String(LILLARD),
     replacement: String(SHARPE),
-    designation: "OUT",
     idempotencyKey: randomUUID(),
     zone: "America/Los_Angeles",
     ...(moment === undefined ? {} : { day: moment.slice(0, 10), time: moment.slice(11) }),
@@ -97,10 +109,10 @@ function filing(fields: Record<string, string>): FormData {
 
 describe("fileOnBehalfRequest", () => {
   webDbTest(
-    "accepts a moment before the replacement's tip, keeping the attested and the filing designations",
+    "accepts a healthy starter before the replacement's tip, keeping what ESPN shows at filing",
     async ({ database }) => {
       const { db } = database.connection;
-      scripted();
+      scripted(lillardActive);
       const user = await commissioner(db);
 
       const result = await fileOnBehalfRequest({
@@ -118,9 +130,10 @@ describe("fileOnBehalfRequest", () => {
           requestMoment: new Date("2026-10-27T22:00:00Z"),
           filedAt: now,
           requestDay: 8,
-          designationAtRequest: "OUT",
-          designationAtFiling: "OUT",
-          attestedFields: ["designation", "replacement_game"],
+          designationAtRequest: "ACTIVE",
+          // The worker running at the deploy reads it for an on-behalf request.
+          designationAtFiling: "ACTIVE",
+          attestedFields: ["replacement_game"],
           replacementPointsAtRequestTenths: 0,
           snapshotSource: "observed",
         },
@@ -202,7 +215,7 @@ describe("fileOnBehalfRequest", () => {
           requestDay: 7,
           replacementPointsAtRequestTenths: 50,
           snapshotSource: "entered_by_hand",
-          attestedFields: ["designation", "replacement_game", "points_at_request"],
+          attestedFields: ["replacement_game", "points_at_request"],
         },
       ]);
     }
@@ -276,7 +289,7 @@ describe("fileOnBehalfRequest", () => {
 
         expect(result.status).toBe("recorded");
         expect(await db.select().from(subRequests)).toMatchObject([
-          { attestedFields: ["designation", "replacement_game"], snapshotSource: "observed" },
+          { attestedFields: ["replacement_game"], snapshotSource: "observed" },
         ]);
       }
     );

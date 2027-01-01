@@ -106,7 +106,6 @@ function formProps(
     ({ slot, player }: FilingRosterRow): FilingChoice => ({
       value: String(player.playerId),
       name: player.name,
-      designation: player.designation,
       row: boardRowProps(player, slot, { bench, stale: false, zone: reading.zone, pill: true }),
     });
   return {
@@ -123,7 +122,6 @@ function formProps(
     teamId: team.teamId,
     zoneLabel: zoneLabel(reading.now, reading.zone),
     idempotencyKey: reading.idempotencyKey,
-    readAt: lineup.readAt,
     starters: lineup.starters.map(choice(false)),
     bench: lineup.bench.map(choice(true)),
     days: lineup.days.options,

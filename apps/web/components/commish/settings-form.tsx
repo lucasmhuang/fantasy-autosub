@@ -36,7 +36,7 @@ export function SettingsForm(props: SettingsFormProps) {
             {
               value: "auto",
               label: "Auto",
-              description: "Requests run without you, except suspensions and playoff weeks.",
+              description: "Requests run without you, except in playoff weeks.",
               checked: props.mode === "auto",
             },
           ]}

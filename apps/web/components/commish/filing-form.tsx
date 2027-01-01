@@ -13,9 +13,7 @@ import {
 } from "@injurysub/ui";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { FilingField } from "../../lib/filing-fields";
-import { FreshTime } from "../shell/fresh-time";
 import {
-  designationHint,
   type FilingCopyContext,
   type FilingPicked,
   fieldErrorText,
@@ -32,14 +30,13 @@ import {
   showsPoints,
 } from "./filing-state";
 
-export type FilingChoice = { value: string; name: string; designation: string; row: BoardRowProps };
+export type FilingChoice = { value: string; name: string; row: BoardRowProps };
 
 export type FilingFormProps = {
   copy: FilingCopyContext;
   teamId: number;
   zoneLabel: string;
   idempotencyKey: string;
-  readAt: string;
   starters: FilingChoice[];
   bench: FilingChoice[];
   days: { value: string; label: string }[];
@@ -131,7 +128,7 @@ export function FilingForm(props: FilingFormProps) {
       <input type="hidden" name="zone" value={props.copy.zone} />
       <PickRows
         id="injured"
-        legend="Injured starter"
+        legend="Starter going out"
         name="injured"
         rows={props.starters}
         error={errorAt("injured")}
@@ -160,24 +157,6 @@ export function FilingForm(props: FilingFormProps) {
           error={errorAt("time")}
         />
       </div>
-      <RadioRows
-        legend={words.status}
-        name="designation"
-        hint={
-          starter === null ? undefined : (
-            <DesignationHint
-              designation={starter.designation}
-              readAt={props.readAt}
-              zone={props.copy.zone}
-            />
-          )
-        }
-        id="designation"
-        options={[
-          { value: "OUT", label: "OUT", checked: true },
-          { value: "SUSPENSION", label: "Suspended" },
-        ]}
-      />
       <RadioRows
         id="replacementGame"
         legend={words.game}
@@ -297,16 +276,4 @@ async function post(form: HTMLFormElement): Promise<FilingOutcome> {
     if (!(error instanceof TypeError) && !(error instanceof SyntaxError)) throw error;
     return { kind: "notice", status: "unavailable" };
   }
-}
-
-// What ESPN shows of the starter, its read time kept current (FS-TIME-8).
-function DesignationHint(props: { designation: string; readAt: string; zone: string }) {
-  const words = designationHint(props.designation, props.readAt, props.zone);
-  return (
-    <>
-      {words.before}
-      <FreshTime at={props.readAt} time={words.time} />
-      {words.after}
-    </>
-  );
 }

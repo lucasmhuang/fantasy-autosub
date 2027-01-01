@@ -23,7 +23,6 @@ import {
 } from "@injurysub/db";
 import {
   type AdjustmentLine,
-  type DesignationStatus,
   evaluateRequest,
   isMatchupWeekOver,
   isPlayoffPeriod,
@@ -79,7 +78,6 @@ export type SubmissionIds = { injuredId: number; replacementId: number; idempote
 
 // What the commissioner attests for an on-behalf request, at its stated moment (Q16).
 export type Attestation = {
-  designation: "OUT" | "SUSPENSION";
   replacementGame: "not_started" | "ended" | "in_progress";
   enteredTenths: number | null;
   note: string | null;
@@ -285,9 +283,7 @@ async function recordSubmission<R>(
   }
 
   const routed = routeRequest({
-    kind: submission.filing.kind,
     teamId: submission.filing.teamId,
-    injuredDesignation: designationFor(submission),
     period: {
       isPlayoffs: isPlayoffPeriod(submission.read.week.matchupPeriodId),
       hasOpponent: submission.matchup.away !== null,
@@ -348,7 +344,6 @@ function evaluationInputFor(
     teamId: filing.teamId,
     lineup: read.lineup,
     injuredPlayerId: ids.injuredId,
-    injuredDesignation: designationFor(submission),
     replacementPlayerId: ids.replacementId,
     replacementDay: {
       tipAt: tipOn(read, ids.replacementId, filing.requestDay),
@@ -378,12 +373,6 @@ function weekFor(read: TeamWeekRead, requestDay: number) {
     concluded: isMatchupWeekOver(read.week),
     lastDayLatestTipAt: read.lastDayLatestTipAt === null ? null : new Date(read.lastDayLatestTipAt),
   };
-}
-
-// The designation the request is judged on: ESPN's now, or the one the commissioner attests for
-// an on-behalf request's stated moment (Dec-D22).
-function designationFor({ injured, filing }: Submission): DesignationStatus {
-  return filing.attestation?.designation ?? injured.designation.status;
 }
 
 // When his NBA team's game on that ESPN day tipped, or null for no game.
@@ -540,7 +529,7 @@ function requestRowFor(submission: Submission, fields: RequestFields): NewSubReq
     requestMoment: filing.moment,
     filedAt: now,
     requestDay: filing.requestDay,
-    designationAtRequest: attestation?.designation ?? designationText(injured),
+    designationAtRequest: designationText(injured),
     designationAtFiling: attestation === null ? null : designationText(injured),
     attestedFields: attestation === null ? [] : attestedFieldsOf(attestation),
     createdAt: now,
@@ -551,8 +540,9 @@ function requestRowFor(submission: Submission, fields: RequestFields): NewSubReq
 
 // What the commissioner attested rather than ESPN showed (Q16).
 function attestedFieldsOf(attestation: Attestation): string[] {
-  const fields = ["designation", "replacement_game"];
-  return attestation.enteredTenths === null ? fields : [...fields, "points_at_request"];
+  return attestation.enteredTenths === null
+    ? ["replacement_game"]
+    : ["replacement_game", "points_at_request"];
 }
 
 // From filing, never from an on-behalf request's stated moment (AC1-2).

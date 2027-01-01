@@ -50,9 +50,9 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   nextGame: null,
   startingDays: [],
   request: null,
-  options: [option(1), option(2, { status: "review_required", reason: "suspension" })],
+  options: [option(1)],
   hiddenOptionCount: 0,
-  optionCounts: { readyNow: 1, review: 1, notValid: 0 },
+  optionCounts: { readyNow: 1, notValid: 0 },
   ...fields,
 });
 
@@ -80,22 +80,15 @@ describe("ChooseView", () => {
     ["now", "Ready now · 1"],
     ["approval", "Ready once Sam approves · 1"],
     ["commissioner", "Sam makes it · 1"],
-  ] as const)("labels the Ready group for the %s route, the commissioner's apart", (route, label) => {
-    const text = render({}, route);
-
-    expect(text).toContain(label);
-    expect(text).toContain("Sam decides · 1");
+  ] as const)("labels the Ready group for the %s route", (route, label) => {
+    expect(render({}, route)).toContain(label);
   });
 
-  it("gives a suspended starter's options to the commissioner, saying so", () => {
-    const text = render({
-      designation: "SUSPENSION",
-      options: [option(1, { status: "review_required", reason: "suspension" })],
-    });
+  it("offers a suspended starter's options like any other's, saying he's suspended", () => {
+    const text = render({ designation: "SUSPENSION" });
 
-    expect(text).not.toContain("Pick one");
     expect(text).toContain("G slot · suspended · a swap forfeits");
-    expect(text).toContain("Sam decides · 1");
+    expect(text).toContain("Ready now · 1");
   });
 
   // FS-CHOOSE-5, IF-CHOOSE-2: Not valid stays closed, its count beside it, with Show why; open, it

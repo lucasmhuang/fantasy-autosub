@@ -261,9 +261,11 @@ function deskStarter(board: Found): BoardStarter | null {
 }
 
 function canChoose(board: Found, starter: BoardStarter): boolean {
-  const { readyNow, review } = starter.optionCounts;
   return (
-    !board.stale && !board.week.afterLastGame && starter.request === null && readyNow + review > 0
+    !board.stale &&
+    !board.week.afterLastGame &&
+    starter.request === null &&
+    starter.optionCounts.readyNow > 0
   );
 }
 

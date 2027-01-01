@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  designationHint,
-  fieldErrorText,
-  legendWords,
-  problemCount,
-  refusalText,
-  statusText,
-} from "./filing-copy";
+import { fieldErrorText, legendWords, problemCount, refusalText, statusText } from "./filing-copy";
 
 const context = {
   manager: "Dana",
@@ -20,7 +13,6 @@ const nothing = { starter: null, replacement: null, day: null };
 describe("the filing form's legends (FS-FILE-4, -5)", () => {
   it("names the picks, the manager and the day's weekday once chosen", () => {
     expect(legendWords(picked, context)).toEqual({
-      status: "Embiid's status when Dana asked",
       game: "Reid's game when Dana asked",
       inProgress: "Enter his points before Dana asked",
       points: "Reid's points before Dana asked",
@@ -31,26 +23,12 @@ describe("the filing form's legends (FS-FILE-4, -5)", () => {
 
   it("says the starter and the replacement before a pick, and the manager without a name", () => {
     expect(legendWords(nothing, { ...context, manager: null })).toEqual({
-      status: "The starter's status when the manager asked",
       game: "The replacement's game when the manager asked",
       inProgress: "Enter his points before the manager asked",
       points: "The replacement's points before the manager asked",
       pointsHint: "From his line that day, once that game is final on ESPN.",
       day: "Day the manager asked",
     });
-  });
-
-  it("says what ESPN shows now, read at a time in the reader's zone", () => {
-    const sentence = (designation: string) => {
-      const words = designationHint(designation, "2026-11-12T02:39:00Z", context.zone);
-      return `${words.before}${words.time}${words.after}`;
-    };
-    expect(sentence("OUT")).toBe(
-      "ESPN shows OUT now (Wed 6:39 PM PT). You're attesting what it showed then."
-    );
-    expect(sentence("DAY_TO_DAY")).toBe(
-      "ESPN shows day-to-day now (Wed 6:39 PM PT). You're attesting what it showed then."
-    );
   });
 });
 
@@ -62,7 +40,7 @@ describe("the filing form's problems (IF-FILE-4, FM-FILE-3 to -6)", () => {
     [{ field: "time", code: "before_week" }, "That's before week 4 started (Mon Nov 9)."],
     [{ field: "time", code: "after_week" }, "That's after week 4 ended (Sun Nov 15)."],
     [{ field: "day", code: "missing" }, "Choose the day Dana asked."],
-    [{ field: "injured", code: "missing" }, "Choose the injured starter."],
+    [{ field: "injured", code: "missing" }, "Choose the starter going out."],
     [{ field: "replacement", code: "missing" }, "Choose the replacement."],
     [{ field: "enteredPoints", code: "missing" }, "Enter Reid's points before Dana asked."],
     [{ field: "enteredPoints", code: "format" }, "Enter points like 5.7."],

@@ -14,8 +14,6 @@ import {
   type WriteLease,
 } from "@injurysub/db";
 import {
-  acceptedDesignationOf,
-  checkPlanStillHolds,
   claimedEditRecord,
   confirmedPlanOf,
   espnAccessStateFor,
@@ -24,6 +22,7 @@ import {
   type LineupEdit,
   type LineupMove,
   nextWeekOverLimit,
+  planLineupEdit,
   type ReviewReason,
   readBackLineupEdit,
   resumeStepFor,
@@ -184,17 +183,10 @@ async function checkAndClaim(
   }
   const landed = await earlierSwapOnEspn(context, request, teamWeek);
   if (landed !== null) return landed;
-  const check = checkPlanStillHolds({
-    lineup: teamWeek.lineup,
-    injuredPlayerId: request.injuredPlayerId,
-    replacementPlayerId: request.replacementPlayerId,
-    acceptedDesignation: acceptedDesignationOf(request),
-    currentDesignation: designationOf(teamWeek.lineup, request.injuredPlayerId),
-  });
-  if (!check.ok) return sendToReview(context, request, "stale", { detail: check.detail });
   // The edit that fits now is the one sent, even when it differs from the one confirmed; the
   // claim keeps both then (Dec-D29b).
-  const { edit } = check;
+  const edit = editNow(teamWeek.lineup, request);
+  if (edit === null) return sendToReview(context, request, "stale", { detail: "no_edit_fits" });
   const full = await nextWeekFull(context, request, teamWeek, edit);
   if (full !== null) return full;
   const unchanged = await confirmUnchanged(context, request, edit, espnDay);
@@ -303,14 +295,14 @@ function changeSincePreflight(
 ): EspnChange | null {
   if (meta.scoringPeriodId !== espnDay) return "day";
   if (meta.matchupPeriodId !== request.matchupPeriodId) return "week";
-  const check = checkPlanStillHolds({
-    lineup: team,
-    injuredPlayerId: request.injuredPlayerId,
-    replacementPlayerId: request.replacementPlayerId,
-    acceptedDesignation: acceptedDesignationOf(request),
-    currentDesignation: designationOf(team, request.injuredPlayerId),
-  });
-  return check.ok && isSameEdit(check.edit.items, edit.items) ? null : "edit";
+  const now = editNow(team, request);
+  return now !== null && isSameEdit(now.items, edit.items) ? null : "edit";
+}
+
+// The edit that puts the request's replacement in on ESPN's lineup now; null once none fits.
+function editNow(lineup: TeamLineup, request: SubRequestRecord): LineupEdit | null {
+  const { injuredPlayerId, replacementPlayerId } = request;
+  return planLineupEdit({ lineup, injuredPlayerId, replacementPlayerId });
 }
 
 // The edit Confirm recorded with the request, or null for a request filed before plans were kept.
@@ -321,14 +313,6 @@ async function confirmedPlanFor(
   const detail = await getRequestDetail(context.connection.db, requestId);
   const filed = detail?.snapshots.find((snapshot) => snapshot.phase === "request");
   return confirmedPlanOf(filed?.payload);
-}
-
-// The player's designation on ESPN now; a player no longer on the roster has none.
-function designationOf(lineup: TeamLineup, playerId: number): string {
-  const slots = [...lineup.starters, ...lineup.bench, ...lineup.injuredReserve];
-  return (
-    slots.find(({ player }) => player?.playerId === playerId)?.player?.designation.status ?? ""
-  );
 }
 
 // At the version preflight read, before anything was sent: the lineup is as it was.
