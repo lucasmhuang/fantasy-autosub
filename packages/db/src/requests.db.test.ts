@@ -203,10 +203,14 @@ describe("listActiveTeamRequests", () => {
       const live = [
         newRequest(requestedBy, { status: "queued" }),
         newRequest(requestedBy, { injuredPlayerId: 3, status: "needs_review" }),
+        newRequest(requestedBy, { injuredPlayerId: 10, status: "awaiting_approval" }),
+        newRequest(requestedBy, { injuredPlayerId: 11, status: "executing" }),
       ];
       const others = [
         newRequest(requestedBy, { injuredPlayerId: 4, status: "rejected" }),
         newRequest(requestedBy, { injuredPlayerId: 9, status: "completed" }),
+        newRequest(requestedBy, { injuredPlayerId: 12, status: "completed_manually" }),
+        newRequest(requestedBy, { injuredPlayerId: 13, status: "reversed" }),
         newRequest(requestedBy, { injuredPlayerId: 5, kind: "proving" }),
         newRequest(requestedBy, { injuredPlayerId: 6, matchupPeriodId: 4 }),
         newRequest(requestedBy, { injuredPlayerId: 7, season: 2026 }),

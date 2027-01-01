@@ -1,7 +1,7 @@
 import type { UserRole } from "../auth/roles";
 import type { ClassifiableLineup } from "../lineup/classify-options";
 import type { SnapshotSource } from "./events";
-import type { SubRequestKind, SubRequestStatus } from "./lifecycle";
+import type { SubRequestKind } from "./lifecycle";
 import { type LineupEdit, planLineupEdit } from "./lineup-edit";
 import { PROVING_TEAM_ID } from "./proving";
 
@@ -34,10 +34,9 @@ export type RequestEvaluationInput = {
   } | null;
 };
 
-// One of the team's requests, as far as another request's replacement is concerned.
+// One of the team's live requests, as far as another request's replacement is concerned.
 export type TeamRequestRef = {
   requestId: string;
-  status: SubRequestStatus;
   injuredName: string;
   replacementPlayerId: number;
 };
@@ -91,24 +90,14 @@ type PointsAtRequest = { tenths: number; source: SnapshotSource };
 // ESPN's day lines carry no in-progress flag, so a matchup's final game counts as over three hours
 // after the final day's latest tip time (a heuristic; context.md, behaviors D21).
 const FINAL_GAME_LENGTH_MS = 3 * 60 * 60 * 1000;
-// A request still holds its replacement while it waits, runs, or sits with the commissioner;
-// once it has ended, he may be named again (Dec-D30).
-const IN_FLIGHT: readonly SubRequestStatus[] = [
-  "awaiting_approval",
-  "queued",
-  "executing",
-  "needs_review",
-];
 
-// The team's request still in flight that names this player as its replacement, if any.
+// The team's live request that names this player as its replacement, if any: it holds him while it
+// waits, runs, or sits with the commissioner (Dec-D30).
 export function inFlightRequestNaming(
   requests: readonly TeamRequestRef[],
   replacementPlayerId: number
 ): TeamRequestRef | null {
-  const found = requests.find(
-    (each) => each.replacementPlayerId === replacementPlayerId && IN_FLIGHT.includes(each.status)
-  );
-  return found ?? null;
+  return requests.find((each) => each.replacementPlayerId === replacementPlayerId) ?? null;
 }
 
 // Whether a request may be recorded, judged on ESPN's state as the caller read it: ESPN's day,

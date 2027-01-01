@@ -6,9 +6,7 @@ import {
   isAfterFinalGame,
   isRequestRefusalReason,
   type RequestEvaluationInput,
-  type TeamRequestRef,
 } from "./eligibility";
-import type { SubRequestStatus } from "./lifecycle";
 
 const guard = ["PG", "G", "UTIL", "BE", "IR"];
 const forward = ["SF", "F", "UTIL", "BE", "IR"];
@@ -195,41 +193,17 @@ describe("evaluateRequest: substitutions", () => {
   });
 });
 
-describe("evaluateRequest: a replacement another request still in flight names (Dec-D30)", () => {
-  // Team 5's request this matchup for its other OUT guard, naming bench player 20.
-  function namedBy(status: SubRequestStatus): TeamRequestRef {
-    return {
-      requestId: "req-guard-3",
-      status,
-      injuredName: "Guard Three",
-      replacementPlayerId: 20,
-    };
-  }
+describe("evaluateRequest: a replacement another live request names (Dec-D30)", () => {
+  it("refuses him, naming that request and its starter", () => {
+    const teamRequests = [
+      { requestId: "req-guard-3", injuredName: "Guard Three", replacementPlayerId: 20 },
+    ];
 
-  it.each([
-    "awaiting_approval",
-    "queued",
-    "executing",
-    "needs_review",
-  ] as const)("refuses him while that request is %s, naming its starter", (status) => {
-    expect(evaluateRequest(request({ teamRequests: [namedBy(status)] }))).toEqual({
+    expect(evaluateRequest(request({ teamRequests }))).toEqual({
       outcome: "refused",
       reason: "replacement_in_flight",
       inFlightRequestId: "req-guard-3",
       starterName: "Guard Three",
-    });
-  });
-
-  it.each([
-    "completed",
-    "completed_manually",
-    "reversed",
-    "refused",
-    "rejected",
-    "withdrawn",
-  ] as const)("accepts him once that request is %s", (status) => {
-    expect(evaluateRequest(request({ teamRequests: [namedBy(status)] }))).toMatchObject({
-      outcome: "valid",
     });
   });
 });
