@@ -407,6 +407,9 @@
     justify-content: space-between;
     gap: var(--space-8);
     margin: 0;
+  }
+  /* On a narrow phone a unit wraps under its number. */
+  .starter-facts dt {
     white-space: nowrap;
   }
   .starter-facts > div + div {
@@ -461,6 +464,7 @@
     filter: grayscale(0.6);
   }
   .orow-face {
+    grid-row: 1 / span 2;
     position: relative;
     align-self: stretch;
     min-height: 92px;

@@ -4,6 +4,7 @@ import type { BoardOption } from "../../lib/server/board";
 import { faceImageProps } from "../../lib/server/images";
 import { type ReadyRoute, readyGroupLabel } from "./board-copy";
 import {
+  keepingSentence,
   optionGain,
   optionGames,
   optionLabel,
@@ -60,14 +61,21 @@ export function OptionRowFor(
   );
 }
 
-// The Ready options under the league's route, best first; Not valid ones are the consumer's
+// What keeping the starter is worth, then the Ready options under the league's route, best first; Not valid ones are the consumer's
 // (Choose shows them behind a disclosure).
 export function OptionGroups(props: GroupsProps) {
   const ready = props.options.filter((each) => each.status === "ready_now");
   if (ready.length === 0) return null;
   const label = readyGroupLabel(props.route, props.commissioner);
+  const keeping = keepingSentence(props.keeping);
   return (
     <section aria-labelledby="h-ready" className="stack-8">
+      {keeping !== null && (
+        <p className="keeping">
+          <span className="worth-key" aria-hidden="true" />
+          {keeping}
+        </p>
+      )}
       <SectionHeader id="h-ready" tone={props.route === "now" ? "ok" : "wait"}>
         {`${label} · ${ready.length}`}
       </SectionHeader>

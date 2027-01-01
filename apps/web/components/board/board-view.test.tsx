@@ -218,6 +218,15 @@ describe("BoardView: one OUT starter", () => {
     expect(text(html)).toContain("Ready now · 1");
   });
 
+  it("says beside his options what their marks stand for: what keeping him is worth", () => {
+    const keeping = { total: 46.5, soFar: 46.5, gamesLeft: 0, seasonAverage: 38.5 };
+    const options = [option({ value: { worth: 72.3, gain: 25.8 } })];
+    const html = view({ board: found({ starters: [starter({ keeping, options })] }) });
+
+    expect(elementsWithClass(html, "worth-mark")).toHaveLength(1);
+    expect(text(html)).toContain("By season averages. Keeping him is worth the 46.5 he has.");
+  });
+
   it("shows his request instead of options, under the line that says so", () => {
     const html = view({
       board: found({

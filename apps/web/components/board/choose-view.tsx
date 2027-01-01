@@ -19,7 +19,7 @@ import {
   noOptionLines,
   noTeamCopy,
 } from "./board-copy";
-import { keepingSentence, surname } from "./option-copy";
+import { surname } from "./option-copy";
 import { OptionGroups, OptionRowFor } from "./option-groups";
 
 export type ChooseViewProps =
@@ -55,19 +55,12 @@ export function ChooseView(props: ChooseViewProps) {
   if (props.state === "unread") return <ChooseUnread {...props} />;
   const { starter, zone } = props;
   const commissioner = commissionerWord(props.commissionerName);
-  const keeping = keepingSentence(starter.keeping);
   const notValid = starter.options.filter((each) => each.status === "not_valid");
   const offered = starter.options.length - notValid.length;
   return (
     <div className="page single flow">
       {backToTeam}
       <ChooseHead starter={starter} />
-      {offered > 0 && keeping !== null && (
-        <p className="keeping">
-          <span className="worth-key" aria-hidden="true" />
-          {keeping}
-        </p>
-      )}
       {offered === 0 && (
         <section className="stack-12">
           <Note kind="stop">{noOptionLines(surname(starter.name), commissioner)[0]}</Note>
