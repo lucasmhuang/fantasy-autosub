@@ -93,13 +93,13 @@ export type BoardRequest = {
   amountTenths: number | null;
 };
 
-// A day of a starter's week: the points it counted for the team (null with none), whether he has a
-// line that day, whatever his slot, and his game still to come.
+// A day of a starter's week: the points it counted for the team (null with none), the points he
+// scored whatever his slot (null without a line), and his game still to come.
 export type StarterDay = {
   scoringPeriodId: number;
   date: string | null;
   countedTenths: number | null;
-  played: boolean;
+  scoredTenths: number | null;
   game: ProGame | null;
 };
 
@@ -642,12 +642,14 @@ function starterDays(
 ): StarterDay[] {
   const { read, dates } = context;
   const counted = countedFor(context, playerId) ?? [];
-  const played = new Set(playerDayPoints(read.days, playerId, false).map(({ day }) => day));
+  const scored = playerDayPoints(read.days, playerId, false);
+  const on = (points: readonly { day: number; tenths: number }[], scoringPeriodId: number) =>
+    points.find(({ day }) => day === scoringPeriodId)?.tenths ?? null;
   return read.week.scoringPeriodIds.map((scoringPeriodId) => ({
     scoringPeriodId,
     date: dates.get(scoringPeriodId) ?? null,
-    countedTenths: counted.find(({ day }) => day === scoringPeriodId)?.tenths ?? null,
-    played: played.has(scoringPeriodId),
+    countedTenths: on(counted, scoringPeriodId),
+    scoredTenths: on(scored, scoringPeriodId),
     game: toCome.find((game) => game.scoringPeriodId === scoringPeriodId) ?? null,
   }));
 }

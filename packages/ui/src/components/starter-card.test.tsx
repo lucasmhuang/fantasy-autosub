@@ -15,6 +15,7 @@ const SABONIS: StarterCardProps = {
   },
   teamLine: "SAC · PF/C",
   points: "8.2",
+  pointsLabel: "points this week",
   days: [
     { day: "Mon", text: "8.2", kind: "counted" },
     { day: "Tue", text: "–", kind: "none" },
@@ -50,6 +51,16 @@ describe("StarterCard", () => {
     expect(elementsWithClass(html, "is-today")[0]?.attributes["aria-current"]).toBe("date");
     expect(textOf(html).replaceAll("<!-- -->", "")).toContain(
       "This week8.2 per gameSeason31.4 per gameGames left2 of 3"
+    );
+  });
+
+  it("puts a note under his week only when there is one", () => {
+    const note = "27.0 on your bench didn't count.";
+    const html = renderMarkup(<StarterCard {...SABONIS} note={note} />);
+
+    expect(textOf(html)).toMatch(/@GS27\.0 on your bench didn.*t count\.This week/);
+    expect(elementsWithClass(renderMarkup(<StarterCard {...SABONIS} />), "starter-note")).toEqual(
+      []
     );
   });
 

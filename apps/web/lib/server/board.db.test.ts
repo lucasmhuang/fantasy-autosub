@@ -859,12 +859,12 @@ describe("loadTeamBoard: the roster", () => {
       scoringPeriodId: 7,
       date: "2026-10-26",
       countedTenths: null,
-      played: true,
+      scoredTenths: 205,
       game: null,
     });
     expect(days[1]).toMatchObject({
       countedTenths: null,
-      played: false,
+      scoredTenths: null,
       game: { opponent: "LAL" },
     });
     expect(forfeitTenths).toBe(0);

@@ -26,14 +26,17 @@ export type StarterCardProps = {
   teamLine: string;
   // His points this week, as a swap would forfeit them.
   points: string;
+  pointsLabel: string;
   days: StarterCardDay[];
+  // Why his points are fewer than he scored.
+  note?: string | null;
   // This week and the season, both per game, and his games left.
   facts: StarterFact[];
   // The action and what it costs, his request, or why no one fits; none when nothing can be asked.
   children?: ReactNode;
 };
 
-function StarterArt({ row, face, teamLine, points }: StarterCardProps) {
+function StarterArt({ row, face, teamLine, points, pointsLabel }: StarterCardProps) {
   return (
     <div className="starter-art" style={teamStyle(row.team)}>
       <PlayerFace image={face} className="hs" />
@@ -45,7 +48,7 @@ function StarterArt({ row, face, teamLine, points }: StarterCardProps) {
         <div className="starter-name">{row.name}</div>
         <div className="starter-meta">{teamLine}</div>
         <div className="starter-points">{points}</div>
-        <div className="starter-unit">points this week</div>
+        <div className="starter-unit">{pointsLabel}</div>
       </div>
     </div>
   );
@@ -54,7 +57,7 @@ function StarterArt({ row, face, teamLine, points }: StarterCardProps) {
 // A starter who isn't OUT or suspended: his row, which opens his card in its place. A native
 // disclosure, so it works without script; the card's top closes it again.
 export function StarterCard(props: StarterCardProps) {
-  const { row, days, facts, children } = props;
+  const { row, days, note, facts, children } = props;
   return (
     <details className="starter">
       <summary>
@@ -74,6 +77,7 @@ export function StarterCard(props: StarterCardProps) {
             </div>
           ))}
         </div>
+        {note && <p className="starter-note">{note}</p>}
         <dl className="starter-facts">
           {facts.map(({ label, value, unit }) => (
             <div key={label}>

@@ -142,9 +142,25 @@ export function starterDayCell(
   if (day.countedTenths !== null) {
     return { ...cell, kind: "counted", text: points(day.countedTenths / 10) };
   }
-  if (day.played) return { ...cell, kind: "none", text: at.unknown ? "—" : "BN" };
+  if (day.scoredTenths !== null) return { ...cell, kind: "none", text: at.unknown ? "—" : "BN" };
   if (day.game === null) return { ...cell, kind: "none", text: "–" };
   return { ...cell, kind: "to-come", text: `${day.game.home ? "" : "@"}${day.game.opponent}` };
+}
+
+// Under his week, when he scored more than counted for the team; null when it all counted, or
+// while an earlier swap leaves it unknown.
+export function uncountedText(
+  starter: Pick<BoardStarter, "days" | "forfeitTenths">
+): string | null {
+  if (starter.forfeitTenths === null) return null;
+  const sum = (tenths: (day: StarterDay) => number) =>
+    starter.days.reduce((total, day) => total + tenths(day), 0);
+  const uncounted = sum((day) => (day.scoredTenths ?? 0) - (day.countedTenths ?? 0));
+  if (uncounted <= 0) return null;
+  const benched = sum((day) => (day.countedTenths === null ? (day.scoredTenths ?? 0) : 0));
+  return uncounted === benched
+    ? `${points(uncounted / 10)} on your bench didn't count.`
+    : `${points(uncounted / 10)} didn't count because of earlier swaps.`;
 }
 
 // This week and the season side by side, both per game he played, and the games he has left.

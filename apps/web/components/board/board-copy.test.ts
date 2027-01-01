@@ -17,6 +17,7 @@ import {
   starterFacts,
   startingDayText,
   swapCost,
+  uncountedText,
   weekLabel,
 } from "./board-copy";
 
@@ -119,14 +120,14 @@ describe("a starter's card", () => {
     scoringPeriodId: 8,
     date: "2026-10-27",
     countedTenths: null,
-    played: false,
+    scoredTenths: null,
     game: null,
     ...fields,
   });
   const at = { today: 9, unknown: false };
 
   it("gives each day what it counted for, else his game to come, else nothing", () => {
-    expect(starterDayCell(day({ countedTenths: 82, played: true }), at)).toEqual({
+    expect(starterDayCell(day({ countedTenths: 82, scoredTenths: 82 }), at)).toEqual({
       day: "Tue",
       text: "8.2",
       kind: "counted",
@@ -142,8 +143,23 @@ describe("a starter's card", () => {
   });
 
   it("says a day he played on the bench counted for nothing, unless his points are unknown", () => {
-    expect(starterDayCell(day({ played: true }), at).text).toBe("BN");
-    expect(starterDayCell(day({ played: true }), { ...at, unknown: true }).text).toBe("—");
+    expect(starterDayCell(day({ scoredTenths: 270 }), at).text).toBe("BN");
+    expect(starterDayCell(day({ scoredTenths: 270 }), { ...at, unknown: true }).text).toBe("—");
+  });
+
+  it("says which of his points didn't count: on the bench, or through earlier swaps", () => {
+    const counted = day({ scoringPeriodId: 7, scoredTenths: 200, countedTenths: 200 });
+    const benched = day({ scoredTenths: 270 });
+    // Brought back after a swap gave his points up, or swapped in with points already that day.
+    const givenUp = day({ scoredTenths: 404, countedTenths: 0 });
+    const text = (days: StarterDay[], forfeitTenths: number | null = 0) =>
+      uncountedText({ days, forfeitTenths });
+
+    expect(text([counted, benched])).toBe("27.0 on your bench didn't count.");
+    expect(text([givenUp])).toBe("40.4 didn't count because of earlier swaps.");
+    expect(text([givenUp, benched])).toBe("67.4 didn't count because of earlier swaps.");
+    expect(text([counted, day()])).toBeNull();
+    expect(text([benched], null)).toBeNull();
   });
 
   it("puts this week and the season side by side per game, with his games left", () => {

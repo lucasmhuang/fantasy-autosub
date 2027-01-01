@@ -78,8 +78,14 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   forfeitTenths: 465,
   keeping: null,
   days: [
-    { scoringPeriodId: 7, date: "2026-10-26", countedTenths: 465, played: true, game: null },
-    { scoringPeriodId: 8, date: "2026-10-27", countedTenths: null, played: false, game: game() },
+    { scoringPeriodId: 7, date: "2026-10-26", countedTenths: 465, scoredTenths: 465, game: null },
+    {
+      scoringPeriodId: 8,
+      date: "2026-10-27",
+      countedTenths: null,
+      scoredTenths: null,
+      game: game(),
+    },
   ],
   gamesPlayed: 1,
   weekPoints: 46.5,
@@ -286,6 +292,26 @@ describe("BoardView: a starter who isn't OUT", () => {
     expect(text(card.slice(0, card.indexOf("</summary>")))).toContain("12.5");
     expect(text(card)).toContain("12.5points this week");
     expect(text(card)).toContain("Swapping him forfeits 12.5.");
+  });
+
+  it("says on the card of a starter who came in this week that his bench points didn't count", () => {
+    const days = [
+      {
+        scoringPeriodId: 7,
+        date: "2026-10-26",
+        countedTenths: null,
+        scoredTenths: 270,
+        game: null,
+      },
+    ];
+    const html = (fields: Partial<BoardStarter>) =>
+      text(view({ board: found({ starters: [healthy(111, fields)] }) }));
+
+    const cameIn = html({ days, forfeitTenths: 0, weekPoints: 27 });
+    expect(cameIn).toContain("0.0counted this week");
+    expect(cameIn).toContain("27.0 on your bench didn't count.");
+    expect(html({})).toContain("points this week");
+    expect(html({})).not.toContain("didn't count");
   });
 
   it.each([

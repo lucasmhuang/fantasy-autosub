@@ -45,6 +45,7 @@ import {
   starterFacts,
   startingDayText,
   swapCost,
+  uncountedText,
   weekLabel,
 } from "./board-copy";
 import { boardRowProps } from "./board-row-props";
@@ -451,6 +452,7 @@ function StarterRow(props: {
     );
   }
   const unknown = starter.forfeitTenths === null;
+  const note = uncountedText(starter);
   return (
     <StarterCard
       row={boardRowProps(player, row.slot, {
@@ -462,6 +464,8 @@ function StarterRow(props: {
       face={faceImageProps(String(starter.playerId), 236)}
       teamLine={`${starter.proTeam} · ${starter.position}`}
       points={forfeitText(starter.forfeitTenths)}
+      pointsLabel={note === null ? "points this week" : "counted this week"}
+      note={note}
       days={starter.days.map((day) => starterDayCell(day, { today: board.week.today, unknown }))}
       facts={starterFacts(starter)}
     >

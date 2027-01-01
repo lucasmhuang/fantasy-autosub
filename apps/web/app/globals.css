@@ -428,6 +428,11 @@
     font-variant-numeric: tabular-nums;
     color: var(--text);
   }
+  .starter-note {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-meta);
+  }
   .starter-cost {
     font-size: 13px;
     line-height: 1.45;
