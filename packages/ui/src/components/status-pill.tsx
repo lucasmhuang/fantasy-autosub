@@ -35,3 +35,24 @@ export function StatusPill({ kind, small = false, children }: StatusPillProps) {
     </span>
   );
 }
+
+// Why a player may not play, as ESPN lists him.
+export type PlayerStatus = "out" | "suspended" | "day-to-day";
+
+const STATUS_WORDS: Record<PlayerStatus, { word: string; short: string }> = {
+  out: { word: "OUT", short: "OUT" },
+  suspended: { word: "Suspended", short: "SUSP" },
+  "day-to-day": { word: "Day-to-day", short: "DTD" },
+};
+
+// His status as a pill; short beside his name in a row, where the full word would crowd it out.
+export function PlayerStatusPill({ status, short }: { status: PlayerStatus; short?: boolean }) {
+  const words = STATUS_WORDS[status];
+  if (!short) return <StatusPill kind={status}>{words.word}</StatusPill>;
+  return (
+    <StatusPill kind={status} small>
+      <span aria-hidden="true">{words.short}</span>
+      <span className="sr-only">{words.word}</span>
+    </StatusPill>
+  );
+}

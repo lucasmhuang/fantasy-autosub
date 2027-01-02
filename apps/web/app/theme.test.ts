@@ -171,13 +171,15 @@ describe("the app's stylesheet", () => {
 
   // At the system's fixed 256 px, the face reaches under the next game's line and the forfeit on a
   // narrow phone.
-  it("scales the OUT card's face down with a narrow phone", () => {
-    const rules = rulesOf(readFileSync(globalsPath, "utf8")).filter((rule) =>
-      rule.selectors.includes(".out-art .hs")
+  it("scales the starter card's face down with a narrow phone", () => {
+    const rules = rulesOf(readFileSync(globalsPath, "utf8")).filter(
+      (rule) =>
+        rule.selectors.includes(".starter-art .hs") &&
+        rule.within.every((each) => !each.includes("min-width"))
     );
     const body = rules.map((rule) => rule.body).join("\n");
 
-    expect(body).toMatch(/width:\s*min\(256px, 62vw\)/);
+    expect(body).toMatch(/width:\s*min\(196px, 52vw\)/);
   });
 
   // "Antetokounmpo" is wider than an option card's note at 320.

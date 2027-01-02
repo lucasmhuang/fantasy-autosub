@@ -106,7 +106,7 @@ function formProps(
     ({ slot, player }: FilingRosterRow): FilingChoice => ({
       value: String(player.playerId),
       name: player.name,
-      row: boardRowProps(player, slot, { bench, stale: false, zone: reading.zone, pill: true }),
+      row: boardRowProps(player, slot, { bench, stale: false, zone: reading.zone }),
     });
   return {
     copy: {

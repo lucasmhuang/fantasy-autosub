@@ -2,19 +2,27 @@ import type { ReactNode } from "react";
 import { type FaceImage, PlayerFace } from "./player-face";
 import { teamStyle } from "./team";
 
+export type OptionStats = {
+  seasonAverage: string;
+  // His games left, and their days ("Fri, Sat, Sun").
+  gamesLeft: string;
+  gameDays: string;
+  // His points this week, which a swap leaves out; null with none.
+  wontCount: string | null;
+  // What he projects to from here on, in whole points; null when it can't be told.
+  projected: string | null;
+};
+
 export type OptionRowProps = {
   name: string;
   team?: string | null;
   face?: FaceImage | null;
-  // Team · positions · season average ("MIN · PF/C · avg 27.8").
+  // Team · positions, and his status when he may not play ("MIN · PF/C").
   meta: string;
-  // "3 games left · Fri, Sat, Sun", after his game's state while it's on.
-  games: string;
-  live?: boolean;
-  // His points this week that a swap leaves out ("38.7 already scored won't count").
-  alreadyScored?: string | null;
-  // What he's projected to score from here on, in whole points ("34").
-  projected?: string | null;
+  // His game while it's on ("Live, Q3 @ HOU").
+  live?: string | null;
+  // None for a player who isn't valid.
+  stats?: OptionStats;
   // Other starters who move, or why he isn't valid.
   notes?: ReactNode;
   // Confirm; none for a player who isn't valid.
@@ -23,10 +31,31 @@ export type OptionRowProps = {
   label: string;
 };
 
-// One bench player on Choose, a row: who he is, what he projects to, and what picking him changes.
+function Stats({ seasonAverage, gamesLeft, gameDays, wontCount }: OptionStats) {
+  return (
+    <dl className="orow-stats">
+      <div>
+        <dt>Season avg</dt>
+        <dd>{seasonAverage}</dd>
+      </div>
+      <div>
+        <dt>Games left</dt>
+        <dd>
+          {gamesLeft} {gameDays && <em>{gameDays}</em>}
+        </dd>
+      </div>
+      <div>
+        <dt>Won't count</dt>
+        <dd className="orow-lost">{wontCount === null ? "—" : <s>{wontCount}</s>}</dd>
+      </div>
+    </dl>
+  );
+}
+
+// One player who could come in, a row: who he is, his numbers in columns, and what picking him
+// projects to and changes.
 export function OptionRow(props: OptionRowProps) {
-  const { name, team, face, meta, games, live = false, alreadyScored, projected } = props;
-  const { notes, href, label } = props;
+  const { name, team, face, meta, live, stats, notes, href, label } = props;
   const body = (
     <>
       <div className="orow-face">
@@ -35,16 +64,18 @@ export function OptionRow(props: OptionRowProps) {
       <div className="orow-body">
         <div className="orow-name">{name}</div>
         <div className="orow-meta">{meta}</div>
-        <div className="orow-meta">
-          {live && <span className="live mr-[5px] align-[1px]" />}
-          {games}
-        </div>
-        {alreadyScored && <div className="orow-meta">{alreadyScored}</div>}
+        {live && (
+          <div className="orow-meta">
+            <span className="live mr-[5px] align-[1px]" />
+            {live}
+          </div>
+        )}
       </div>
-      {projected && (
-        <div className="orow-projected">
-          <b>{projected}</b>
-          <span>projected</span>
+      {stats && <Stats {...stats} />}
+      {stats && (
+        <div className="projected">
+          <b>{stats.projected ?? "—"}</b>
+          <span>if you swap</span>
         </div>
       )}
       {notes && <div className="orow-notes">{notes}</div>}

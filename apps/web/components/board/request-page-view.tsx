@@ -1,4 +1,11 @@
-import { countsForEspnDay, espnDayLabel, formatRecentMoment } from "@injurysub/domain";
+import {
+  countsForEspnDay,
+  espnDayLabel,
+  formatRecentMoment,
+  shortNames,
+  surname,
+  swapName,
+} from "@injurysub/domain";
 import {
   AdjustmentPanel,
   Button,
@@ -19,13 +26,13 @@ import type { RequestView, SentEditMove } from "../../lib/server/request-view";
 import { commissionerWord, signedPoints } from "./board-copy";
 import { addUpTo, adjustmentKind } from "./confirm-copy";
 import { arrivalMotion } from "./live-request-state";
-import { surname } from "./option-copy";
 import {
   changedLineupSentence,
   recordText,
   requestStatusPanel,
   trackerSteps,
 } from "./request-copy";
+import { teamHref } from "./starter-pick-state";
 
 type Found = Extract<RequestView, { status: "found" }>;
 
@@ -71,7 +78,7 @@ export function RequestPageView({
   const reading: Reading = { zone, now, commissioner: commissionerWord(commissionerName) };
   const { request } = view;
   const panel = requestStatusPanel(view, reading);
-  const title = `${surname(request.replacementName)} in for ${surname(request.injuredName)}`;
+  const title = swapName(request);
   const changed = changedLineupSentence(view);
   const tracked =
     MOVING.includes(request.status) || (request.status === "completed" && !view.delayed);
@@ -84,7 +91,7 @@ export function RequestPageView({
       <nav className="backbar">
         <Button asChild variant="ghost" back>
           {fromConfirm && request.status === "refused" ? (
-            <Link href={`/app/requests/new?injured=${request.injuredPlayerId}`}>Replacements</Link>
+            <Link href={teamHref(request.injuredPlayerId)}>Replacements</Link>
           ) : (
             <Link href="/app/requests">Requests</Link>
           )}
@@ -288,15 +295,19 @@ function EspnSilent({ view, reading }: { view: Found; reading: Reading }) {
 function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
   const { request, tracker } = view;
   if (request.status !== "completed") return null;
-  const coming = surname(request.replacementName);
-  const going = surname(request.injuredName);
   const moved = otherMoves(view);
+  const short = shortNames([
+    ...[request.replacementName, request.injuredName],
+    ...moved.map((move) => move.name),
+  ]);
+  const coming = short(request.replacementName);
+  const going = short(request.injuredName);
   const amount = signedPoints(request.adjustmentTenths);
   if (request.rehearsal) {
     const lines: ReadBackLine[] = [
       {
         kind: "pending",
-        text: `Lineup: ${coming} BN → ${landingSlot(view)}, ${moved.map((move) => `${surname(move.name)} ${move.fromSlot} → ${move.toSlot}, `).join("")}${going} ${request.injuredSlot} → BN`,
+        text: `Lineup: ${coming} BN → ${landingSlot(view)}, ${moved.map((move) => `${short(move.name)} ${move.fromSlot} → ${move.toSlot}, `).join("")}${going} ${request.injuredSlot} → BN`,
         when: "Not sent",
       },
     ];
@@ -311,7 +322,7 @@ function WhatEspnShows({ view, reading }: { view: Found; reading: Reading }) {
       kind: "ok",
       text: `${[
         `${coming} at ${landingSlot(view)}`,
-        ...moved.map((move) => `${surname(move.name)} at ${move.toSlot}`),
+        ...moved.map((move) => `${short(move.name)} at ${move.toSlot}`),
       ].join(", ")}, ${going} on the bench`,
       when: on(tracker.lineupVerifiedAt),
     },

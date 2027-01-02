@@ -1,15 +1,15 @@
 import { redirect } from "next/navigation";
-import { ChooseView } from "../../../../../components/board/choose-view";
+import { ConfirmUnread } from "../../../../../components/board/confirm-unread";
 import { ConfirmView } from "../../../../../components/board/confirm-view";
+import { confirmHref } from "../../../../../components/board/option-groups";
+import { teamHref } from "../../../../../components/board/starter-pick-state";
 import { AddressStatusNotice } from "../../../../../components/board/status-notice";
-import { DatabaseDown } from "../../../../../components/shell/full-state";
 import { Shell } from "../../../../../components/shell/shell";
 import {
   deviceZoneOf,
   getCurrentAuthenticatedSession,
   signInLocation,
 } from "../../../../../lib/server/auth";
-import { isLoadedBoard, loadTeamBoard } from "../../../../../lib/server/board";
 import { loadConfirmation } from "../../../../../lib/server/requests";
 import { loadShell } from "../../../../../lib/server/shell";
 
@@ -39,13 +39,13 @@ export default async function ConfirmRequestPage(props: {
   const injuredId = playerId(params.injured);
   const replacementId = playerId(params.replacement);
   if (injuredId === null) redirect("/app?status=invalid_form");
-  if (params.replacement === undefined) return ChoosePage({ session, teamId, injuredId });
+  if (params.replacement === undefined) redirect(teamHref(injuredId));
   if (replacementId === null) redirect("/app?status=invalid_form");
 
   const editWas = params.status === "edit_changed" ? params.was : undefined;
   const view = await loadConfirmation({ teamId, injuredId, replacementId, editWas });
   if (view.status === "already_requested") redirect(`/app/requests/${view.requestId}`);
-  if (view.status === "not_offered") redirect(`/app/requests/new?injured=${injuredId}`);
+  if (view.status === "not_offered") redirect(teamHref(injuredId));
   const shell = await loadShell(session);
   return (
     <Shell shell={shell} current="team" tabs={false} arrives>
@@ -58,56 +58,14 @@ export default async function ConfirmRequestPage(props: {
           notice={
             <AddressStatusNotice
               status={params.status}
-              retry={`/app/requests/new?injured=${injuredId}&replacement=${replacementId}`}
+              retry={confirmHref(injuredId, replacementId)}
             />
           }
         />
       ) : (
-        <ChooseView
-          state="unread"
+        <ConfirmUnread
           reason={view.status}
-          injuredId={injuredId}
-          commissionerName={shell.commissionerName}
-        />
-      )}
-    </Shell>
-  );
-}
-
-type SignedIn = NonNullable<Awaited<ReturnType<typeof getCurrentAuthenticatedSession>>>;
-
-// Choose: the starter's options, read fresh. A player no longer starting goes back to the team
-// page, and one with a request still in progress to it.
-async function ChoosePage(input: { session: SignedIn; teamId: number; injuredId: number }) {
-  const board = await loadTeamBoard({ teamId: input.teamId, revealAll: true });
-  if (board.status === "database_down") return <DatabaseDown />;
-  const starter = isLoadedBoard(board)
-    ? board.starters.find((each) => each.playerId === input.injuredId)
-    : undefined;
-  // An old read (ESPN unread) can't say he's no longer starting.
-  if (isLoadedBoard(board) && !board.stale && starter === undefined) {
-    redirect("/app?status=injured_not_starting");
-  }
-  if (starter?.request) redirect(`/app/requests/${starter.request.requestId}`);
-  const shell = await loadShell(input.session);
-  const found = isLoadedBoard(board) && !board.stale && starter !== undefined;
-  return (
-    <Shell shell={shell} current="team" tabs={false} arrives>
-      {found ? (
-        <ChooseView
-          state="found"
-          starter={starter}
-          route={board.readyRoute}
-          readAt={board.readAt}
-          zone={deviceZoneOf(input.session)}
-          now={new Date()}
-          commissionerName={shell.commissionerName}
-        />
-      ) : (
-        <ChooseView
-          state="unread"
-          reason={isLoadedBoard(board) ? "unavailable" : board.status}
-          injuredId={input.injuredId}
+          retry={confirmHref(injuredId, replacementId)}
           commissionerName={shell.commissionerName}
         />
       )}

@@ -14,10 +14,10 @@ describe("the loading states' placeholders", () => {
     expect(elementsWithClass(html, "autostrip")[0]?.attributes["aria-hidden"]).toBe("true");
   });
 
-  it("draws the team page's headline placeholder in the headline's own type", () => {
+  it("draws the team page's name and answer placeholders in their own type", () => {
     const html = renderMarkup(<TeamLoading />);
 
-    expect(elementsWithClass(html, "headline")).toHaveLength(1);
-    expect(elementsWithClass(html, "t-headline")).toHaveLength(1);
+    expect(elementsWithClass(html, "t-title")).toHaveLength(1);
+    expect(elementsWithClass(html, "answer")).toHaveLength(1);
   });
 });

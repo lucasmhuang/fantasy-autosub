@@ -13,15 +13,6 @@ const starter: BoardStarter = {
   gameState: null,
   slot: "G",
   designation: "OUT",
-  weekToDate: {
-    fantasyPoints: 46.5,
-    points: 0,
-    rebounds: 0,
-    assists: 0,
-    steals: 0,
-    blocks: 0,
-    turnovers: 0,
-  },
   forfeitTenths: 465,
   keeping: null,
   days: [],
@@ -34,8 +25,6 @@ const starter: BoardStarter = {
   startingDays: [],
   request: null,
   options: [],
-  hiddenOptionCount: 0,
-  optionCounts: { readyNow: 1, notValid: 0 },
 };
 
 const option: BoardOption = {
@@ -234,11 +223,8 @@ describe("ConfirmView", () => {
     expect(text).toContain("The swap goes to ESPN now. −46.5 posts on ESPN.");
   });
 
-  it("goes back to the replacements, never the old team-page chooser", () => {
-    const hrefs = linksIn(render()).map((link) => link.href);
-
-    expect(hrefs).toContain("/app/requests/new?injured=6606");
-    expect(hrefs.some((href) => href?.includes("starter="))).toBe(false);
+  it("goes back to the starter's replacements", () => {
+    expect(linksIn(render()).map((link) => link.href)).toContain("/app?starter=6606");
   });
 
   it("asks for approval, or sends to the commissioner, as the route goes", () => {

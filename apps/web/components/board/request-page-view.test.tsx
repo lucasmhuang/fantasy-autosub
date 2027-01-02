@@ -398,7 +398,7 @@ describe("RequestPageView", () => {
 
     expect(linksIn(fromConfirm)).toEqual(
       expect.arrayContaining([
-        { href: "/app/requests/new?injured=6606", text: "Replacements" },
+        { href: "/app?starter=6606", text: "Replacements" },
         { href: `/app/requests/${standing}`, text: "See that request" },
         { href: "/app", text: "Back to Team" },
       ])

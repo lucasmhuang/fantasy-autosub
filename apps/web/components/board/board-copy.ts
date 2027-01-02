@@ -8,14 +8,8 @@ import {
   type SubRequestStatus,
 } from "@injurysub/domain";
 import type { GameState, ProGame } from "@injurysub/espn";
-import type { PillKind, StarterCardDay, StarterFact } from "@injurysub/ui";
-import type {
-  BoardStarter,
-  BoardWeek,
-  OptionCounts,
-  StarterDay,
-  StartingDay,
-} from "../../lib/server/board";
+import type { PillKind, PlayerStatus, StarterCardDay } from "@injurysub/ui";
+import type { BoardStarter, BoardWeek, StarterDay } from "../../lib/server/board";
 
 // How the league's settings route a Ready option for this team: sent at once, sent once the
 // commissioner approves, or made by the commissioner (automation off, the team not on the list, or
@@ -48,27 +42,34 @@ export function sideToday(
   return `+${tenths(side.livePoints)} today${read.stale ? "" : ", live"}`;
 }
 
-export type HeadlineCase = {
-  // No request can be made: the week's last game has ended, or ESPN can't be read.
-  closed: boolean;
-  outCount: number;
-  playoffs: boolean;
-  beforeFirstGame: boolean;
-  // The one OUT starter already has a request this week.
-  onlyStarterHasRequest: boolean;
+// In a playoff week, that the commissioner settles every request; null in any other, or once none
+// can be made.
+export function playoffsSentence(
+  at: { playoffs: boolean; closed: boolean },
+  commissioner: string
+): string | null {
+  if (!at.playoffs || at.closed) return null;
+  const settled = managerReasonSentence("playoffs", { commissioner, starter: "", week: 0 });
+  return `${settled} You can still ask.`;
+}
+
+// "Week 2 vs Rivals", beside the team's name.
+export function scoreLineWeek(
+  week: Pick<BoardWeek, "matchupPeriodId" | "playoffs">,
+  opponent: string | null
+): string {
+  const number = `${week.playoffs ? "Playoffs · " : ""}Week ${week.matchupPeriodId}`;
+  return opponent === null ? `${number} · bye` : `${number} vs ${opponent}`;
+}
+
+const PLAYER_STATUSES: Partial<Record<BoardStarter["designation"], PlayerStatus>> = {
+  OUT: "out",
+  SUSPENSION: "suspended",
+  DAY_TO_DAY: "day-to-day",
 };
 
-// The line under the headline: what can be done, and nothing when the card says it.
-export function headlineSentence(at: HeadlineCase, commissioner: string): string | null {
-  if (at.closed) return null;
-  if (at.playoffs) {
-    const playoffs = managerReasonSentence("playoffs", { commissioner, starter: "", week: 0 });
-    return `${playoffs} You can still ask.`;
-  }
-  if (at.outCount === 0) return "Any starter can be swapped; his row opens his card.";
-  if (at.outCount > 1 || at.onlyStarterHasRequest) return null;
-  if (at.beforeFirstGame) return "It's before his first game, so a swap forfeits nothing.";
-  return null;
+export function playerStatus(designation: BoardStarter["designation"]): PlayerStatus | undefined {
+  return PLAYER_STATUSES[designation];
 }
 
 const versus = (game: ProGame) => `${game.home ? "vs" : "@"} ${game.opponent}`;
@@ -98,18 +99,6 @@ export function gameText(
     return { text: `next ${weekday(player.nextGame.date, zone)}`, live: false };
   }
   return { text: "No games left", live: false };
-}
-
-// The OUT card's second line: his next game, or his first before he has any points.
-export function nextGameLine(next: ProGame | null, first: boolean, zone: string): string {
-  if (next === null) return "No games left this week";
-  const when = formatMoment(new Date(next.date), zone, "weekday");
-  return `${first ? "First" : "Next"} game ${when} ${versus(next)}`;
-}
-
-export function startingDayText(day: StartingDay): string {
-  const name = day.date === null ? "" : `${espnDayLabel(day.date).split(" ")[0]} `;
-  return `${name}${tenths(day.points)}`;
 }
 
 export function gamesText(count: number): string {
@@ -163,28 +152,32 @@ export function uncountedText(
     : `${points(uncounted / 10)} didn't count because of earlier swaps.`;
 }
 
-// This week and the season side by side, both per game he played, and the games he has left.
-export function starterFacts(
-  starter: Pick<BoardStarter, "weekPoints" | "gamesPlayed" | "gamesLeft" | "seasonAveragePoints">
-): StarterFact[] {
-  const { weekPoints, gamesPlayed, gamesLeft } = starter;
-  const thisWeek = gamesPlayed === 0 ? null : weekPoints / gamesPlayed;
-  return [
-    { label: "This week", value: pointsOrDash(thisWeek), unit: "per game" },
-    { label: "Season", value: pointsOrDash(starter.seasonAveragePoints), unit: "per game" },
-    { label: "Games left", value: String(gamesLeft), unit: `of ${gamesPlayed + gamesLeft}` },
-  ];
+export const EARLIER_SWAP_UNKNOWN = "An earlier swap leaves what he forfeits unknown.";
+
+// What a starter's projection is made of: "47.3 so far + 2 games at 24.3", a live game's rest
+// included, or only what he has when he plays no more.
+export function keepFrom(
+  starter: Pick<
+    BoardStarter,
+    "forfeitTenths" | "designation" | "gamesLeft" | "seasonAveragePoints" | "gameState" | "days"
+  >,
+  today: number
+): string {
+  const soFar = `${forfeitText(starter.forfeitTenths)} so far`;
+  if (starter.designation === "OUT") return `${soFar}, OUT`;
+  if (starter.designation === "SUSPENSION") return `${soFar}, suspended`;
+  const live = starter.gameState?.phase === "live";
+  // A live game he has nothing in yet is still one of his games left.
+  const unstarted = live && !starter.days.some((day) => playedOn(day, today));
+  const whole = starter.gamesLeft - (unstarted ? 1 : 0);
+  const parts = [soFar];
+  if (live) parts.push("the rest of this game");
+  if (whole > 0) parts.push(`${gamesText(whole)} at ${pointsOrDash(starter.seasonAveragePoints)}`);
+  return parts.length === 1 ? `${soFar}, no games left` : parts.join(" + ");
 }
 
-// Under the card's button: what the swap costs him, and what keeping him projects to while that's
-// more than he already has.
-export function swapCost(starter: Pick<BoardStarter, "forfeitTenths" | "keeping">): string {
-  const { forfeitTenths, keeping } = starter;
-  if (forfeitTenths === null) return "An earlier swap leaves what he forfeits unknown.";
-  const soFar = forfeitTenths / 10;
-  const cost = `Swap forfeits ${forfeitTenths === 0 ? "nothing" : points(soFar)}`;
-  if (keeping === null || keeping === soFar) return cost;
-  return `${cost} · keeping him projects to ${Math.round(keeping)}`;
+function playedOn(day: StarterDay, scoringPeriodId: number): boolean {
+  return day.scoringPeriodId === scoringPeriodId && day.scoredTenths !== null;
 }
 
 // An adjustment, signed with a real minus, or a dash with none.
@@ -198,18 +191,6 @@ export function readyGroupLabel(route: ReadyRoute, commissioner: string): string
   if (route === "now") return "Ready now";
   if (route === "approval") return `Ready once ${commissioner} approves`;
   return `${commissioner} makes it`;
-}
-
-// Under "Choose a replacement": how many options go each way.
-export function optionCountLine(
-  counts: OptionCounts,
-  route: ReadyRoute,
-  commissioner: string
-): string {
-  if (route === "commissioner") return `${counts.readyNow} ${commissioner} decides`;
-  return route === "now"
-    ? `${counts.readyNow} ready now`
-    : `${counts.readyNow} ready once ${commissioner} approves`;
 }
 
 export function requestPill(

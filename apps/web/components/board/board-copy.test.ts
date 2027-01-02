@@ -5,18 +5,15 @@ import {
   commissionerWord,
   dayChangeNote,
   gameText,
-  headlineSentence,
-  nextGameLine,
+  keepFrom,
   noTeamCopy,
-  optionCountLine,
+  playoffsSentence,
   readyGroupLabel,
   requestPill,
+  scoreLineWeek,
   sideToday,
   signedPoints,
   starterDayCell,
-  starterFacts,
-  startingDayText,
-  swapCost,
   uncountedText,
   weekLabel,
 } from "./board-copy";
@@ -85,32 +82,24 @@ describe("sideToday", () => {
   });
 });
 
-describe("headlineSentence", () => {
-  const base = {
-    closed: false,
-    outCount: 1,
-    playoffs: false,
-    beforeFirstGame: false,
-    onlyStarterHasRequest: false,
-  };
+describe("the team's head", () => {
+  it("says in a playoff week who settles every request, while one can be made", () => {
+    const sentence = (fields: { playoffs: boolean; closed: boolean }) =>
+      playoffsSentence(fields, "Sam");
 
-  it("says what can be done for each case, the commissioner named", () => {
-    expect(headlineSentence(base, "Sam")).toBeNull();
-    // Copy table 2: the card already says these.
-    expect(headlineSentence({ ...base, outCount: 2 }, "Sam")).toBeNull();
-    expect(headlineSentence({ ...base, onlyStarterHasRequest: true }, "Sam")).toBeNull();
-    expect(headlineSentence({ ...base, beforeFirstGame: true }, "Sam")).toBe(
-      "It's before his first game, so a swap forfeits nothing."
-    );
-    expect(headlineSentence({ ...base, playoffs: true }, "Sam")).toBe(
+    expect(sentence({ playoffs: true, closed: false })).toBe(
       "In playoff weeks Sam settles every request. You can still ask."
     );
-    expect(headlineSentence({ ...base, outCount: 0 }, "Sam")).toBe(
-      "Any starter can be swapped; his row opens his card."
-    );
-    expect(headlineSentence({ ...base, outCount: 0, closed: true }, "Sam")).toBeNull();
-    expect(headlineSentence({ ...base, outCount: 0, playoffs: true }, "Sam")).toBe(
-      "In playoff weeks Sam settles every request. You can still ask."
+    expect(sentence({ playoffs: true, closed: true })).toBeNull();
+    expect(sentence({ playoffs: false, closed: false })).toBeNull();
+  });
+
+  it("names the week and the opponent over the score, or a bye", () => {
+    const week = { matchupPeriodId: 4, playoffs: false };
+
+    expect(scoreLineWeek(week, "Rivals")).toBe("Week 4 vs Rivals");
+    expect(scoreLineWeek({ matchupPeriodId: 19, playoffs: true }, null)).toBe(
+      "Playoffs · Week 19 · bye"
     );
   });
 });
@@ -162,28 +151,26 @@ describe("a starter's card", () => {
     expect(text([benched], null)).toBeNull();
   });
 
-  it("puts this week and the season side by side per game, with his games left", () => {
-    const starter = { weekPoints: 54.9, gamesPlayed: 2, gamesLeft: 1, seasonAveragePoints: 26.4 };
+  it("says what keeping him projects from: his points, a live game's rest, his games left", () => {
+    const starter = {
+      ...{ forfeitTenths: 473, designation: "ACTIVE" as const, gameState: null },
+      ...{ gamesLeft: 2, seasonAveragePoints: 24.3, days: [day({ scoringPeriodId: 9 })] },
+    };
+    const from = (fields: Partial<Parameters<typeof keepFrom>[0]>) =>
+      keepFrom({ ...starter, ...fields }, 9);
+    const live = state({ phase: "live", period: 2 });
 
-    expect(starterFacts(starter).map(({ value, unit }) => `${value} ${unit}`)).toEqual([
-      "27.5 per game",
-      "26.4 per game",
-      "1 of 3",
-    ]);
-    const unplayed = { weekPoints: 0, gamesPlayed: 0, gamesLeft: 3, seasonAveragePoints: null };
-    expect(starterFacts(unplayed).map(({ value }) => value)).toEqual(["—", "—", "3"]);
-  });
-
-  it("says what the swap costs him, nothing and unknown included", () => {
-    expect(swapCost({ forfeitTenths: 82, keeping: 71 })).toBe(
-      "Swap forfeits 8.2 · keeping him projects to 71"
+    expect(from({})).toBe("47.3 so far + 2 games at 24.3");
+    expect(from({ gamesLeft: 1 })).toBe("47.3 so far + 1 game at 24.3");
+    expect(from({ gamesLeft: 0 })).toBe("47.3 so far, no games left");
+    // Under way, his points in it among those so far, or none yet and it still counted as left.
+    const started = [day({ scoringPeriodId: 9, scoredTenths: 60, countedTenths: 60 })];
+    expect(from({ gameState: live, days: started })).toBe(
+      "47.3 so far + the rest of this game + 2 games at 24.3"
     );
-    // Nothing to come: keeping him is the same 8.2.
-    expect(swapCost({ forfeitTenths: 82, keeping: 8.2 })).toBe("Swap forfeits 8.2");
-    expect(swapCost({ forfeitTenths: 0, keeping: null })).toBe("Swap forfeits nothing");
-    expect(swapCost({ forfeitTenths: null, keeping: null })).toBe(
-      "An earlier swap leaves what he forfeits unknown."
-    );
+    expect(from({ gameState: live })).toBe("47.3 so far + the rest of this game + 1 game at 24.3");
+    expect(from({ designation: "OUT" })).toBe("47.3 so far, OUT");
+    expect(from({ designation: "SUSPENSION" })).toBe("47.3 so far, suspended");
   });
 });
 
@@ -247,33 +234,16 @@ describe("gameText", () => {
   });
 });
 
-describe("nextGameLine", () => {
-  it("says the OUT starter's next game, or his first before any points", () => {
-    const next = game({ date: "2026-10-30T02:00:00.000Z", home: false });
-
-    expect(nextGameLine(next, false, PT)).toBe("Next game Thu 7:00 PM PT @ SAC");
-    expect(nextGameLine(next, true, PT)).toBe("First game Thu 7:00 PM PT @ SAC");
-    expect(nextGameLine(null, false, PT)).toBe("No games left this week");
-  });
-});
-
-describe("startingDayText and signedPoints", () => {
-  it("writes a day's points by its weekday, and an amount with its sign", () => {
-    expect(startingDayText({ scoringPeriodId: 7, date: "2026-10-26", points: 46.5 })).toBe(
-      "Mon 46.5"
-    );
+describe("signedPoints", () => {
+  it("writes an amount with its sign, and a dash for none", () => {
     expect(signedPoints(-878)).toBe("−87.8");
     expect(signedPoints(51)).toBe("+5.1");
     expect(signedPoints(null)).toBe("—");
   });
 });
 
-describe("optionCountLine and readyGroupLabel", () => {
-  it("counts the options each way, as the league's mode routes them", () => {
-    const counts = { readyNow: 2, notValid: 3 };
-    expect(optionCountLine(counts, "now", "Sam")).toBe("2 ready now");
-    expect(optionCountLine(counts, "approval", "Sam")).toBe("2 ready once Sam approves");
-    expect(optionCountLine(counts, "commissioner", "Sam")).toBe("2 Sam decides");
+describe("readyGroupLabel", () => {
+  it("says who makes the swap, as the league's mode routes it", () => {
     expect(readyGroupLabel("now", "Sam")).toBe("Ready now");
     expect(readyGroupLabel("approval", "Sam")).toBe("Ready once Sam approves");
     expect(readyGroupLabel("commissioner", "Sam")).toBe("Sam makes it");

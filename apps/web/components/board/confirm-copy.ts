@@ -1,12 +1,13 @@
 import {
   type AdjustmentLine as DomainAdjustmentLine,
   espnDayLabel,
+  surname,
+  swapName,
   type UnknownEarlierSwap,
 } from "@injurysub/domain";
 import type { AdjustmentLine, WeekStripProps } from "@injurysub/ui";
 import type { BoardDay, BoardEdit } from "../../lib/server/board";
 import { type ReadyRoute, readyGroupLabel, signedPoints } from "./board-copy";
-import { surname, swapName } from "./option-copy";
 
 function shape(edit: BoardEdit) {
   const injured = edit.items[0];

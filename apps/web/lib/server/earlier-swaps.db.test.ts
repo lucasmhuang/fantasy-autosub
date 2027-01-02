@@ -102,7 +102,7 @@ async function automationOnForTeam1(db: DatabaseExecutor) {
 }
 
 async function lillardsCard() {
-  const board = await loadTeamBoard({ teamId: 1, revealAll: true });
+  const board = await loadTeamBoard({ teamId: 1 });
   if (board.status !== "board") throw new Error(`expected a board, got ${board.status}`);
   const card = board.starters.find((starter) => starter.playerId === LILLARD);
   const row = board.roster.starters.find(({ player }) => player?.playerId === LILLARD);

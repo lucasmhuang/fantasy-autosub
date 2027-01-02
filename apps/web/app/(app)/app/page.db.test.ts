@@ -40,36 +40,61 @@ describe("the team page's guard", () => {
 });
 
 describe("the team page", () => {
-  webDbTest("shows a manager's team, its OUT starter first, in the shell", async ({ database }) => {
-    const { db } = database.connection;
-    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-    const userId = await insertInventedUser(db, { teamId: 1 });
-
-    const markup = await renderedMarkup(await open(await insertSession(db, userId, new Date())));
-
-    expect(markup).toContain("1 starter is OUT");
-    expect(markup).toContain('class="tabbar');
-  });
-
-  // FS-APP-14, FS-BOARD-13: the stored team name over the manager's first name, never "team {id}".
   webDbTest(
-    "heads the board with the stored team name and the manager's first name",
+    "shows a manager's team, open on its OUT starter, in the shell",
     async ({ database }) => {
       const { db } = database.connection;
       setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-      await recordTeamNames(db, {
-        teams: [{ teamId: 1, name: "Stretch Fours" }],
-        now: new Date("2026-11-17T04:00:00.000Z"),
-      });
       const userId = await insertInventedUser(db, { teamId: 1 });
 
       const markup = await renderedMarkup(await open(await insertSession(db, userId, new Date())));
 
-      expect(markup).toContain('<div class="t-title ellipsis">Stretch Fours</div>');
-      expect(markup).toContain('<div class="pagehead-subtitle">Invented</div>');
-      expect(markup).not.toContain("team 1");
+      expect(markup).toContain("1 starter is OUT");
+      expect(markup).toContain('class="tabbar');
     }
   );
+
+  webDbTest(
+    "opens on the starter the address names, and on no one else's",
+    async ({ database }) => {
+      const { db } = database.connection;
+      setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
+      const token = await insertSession(
+        db,
+        await insertInventedUser(db, { teamId: 1 }),
+        new Date()
+      );
+      const shown = async (starter: string) => {
+        const markup = await renderedMarkup(await open(token, { starter }));
+        return [
+          ...markup.matchAll(/<section class="pick-panel"( aria-label="([^"]*)")?( hidden="")?>/g),
+        ]
+          .filter(([, , , hidden]) => hidden === undefined)
+          .map(([, , label]) => label);
+      };
+
+      expect(await shown("4065648")).toEqual(["Jayson Tatum"]);
+      // On the bench, and no one's id: the page opens as it would have.
+      expect(await shown("5144091")).toEqual(["Damian Lillard"]);
+      expect(await shown("nobody")).toEqual(["Damian Lillard"]);
+    }
+  );
+
+  // FS-APP-14, FS-BOARD-13: the stored team name over the manager's first name, never "team {id}".
+  webDbTest("heads the board with the stored team name", async ({ database }) => {
+    const { db } = database.connection;
+    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
+    await recordTeamNames(db, {
+      teams: [{ teamId: 1, name: "Stretch Fours" }],
+      now: new Date("2026-11-17T04:00:00.000Z"),
+    });
+    const userId = await insertInventedUser(db, { teamId: 1 });
+
+    const markup = await renderedMarkup(await open(await insertSession(db, userId, new Date())));
+
+    expect(markup).toContain('<h1 class="t-title ellipsis">Stretch Fours</h1>');
+    expect(markup).not.toContain("team 1");
+  });
 
   // IF-BOARD-1: what InjurySub stores shows when ESPN can't be read. Team 2, since this web
   // process keeps team 1's last good read from the tests above and would show it stale.

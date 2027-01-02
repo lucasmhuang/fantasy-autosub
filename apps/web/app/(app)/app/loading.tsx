@@ -11,28 +11,19 @@ export default function TeamPageLoading() {
   return (
     <ManagerLoadingFrame current="team">
       <div className="page">
-        <header className="pagehead">
+        <header className="team-head">
           <div className="min-w-0 grow">
             <LineBar className="t-title" bar="w-[60%]" />
-            <LineBar className="pagehead-subtitle" bar="w-[30%]" />
+            <LineBar className="answer" bar="w-[40%]" />
           </div>
         </header>
-        <div className="cols">
-          <div className="col">
-            <section className="headline" aria-busy="true">
-              <LineBar className="t-headline" bar="w-[62%]" />
-            </section>
-            <section className="panel px-(--space-16) pt-(--space-14) pb-(--space-12)">
-              <div className="sk h-[12px] w-[50%]" />
-              <div className="sk mt-(--space-12) h-[40px] w-[110px]" />
-            </section>
+        <div className="team-cols" aria-busy="true">
+          <div className="team-roster">
+            <div className="fresh min-h-(--size-target)">
+              <p role="status">Reading ESPN…</p>
+            </div>
             <div className="slow-later">
               <SlowNote>Still reading ESPN. Up to 12 seconds.</SlowNote>
-            </div>
-          </div>
-          <div className="col">
-            <div className="fresh">
-              <p role="status">Reading ESPN…</p>
             </div>
             <LoadingRows slots={STARTER_SLOTS} />
           </div>

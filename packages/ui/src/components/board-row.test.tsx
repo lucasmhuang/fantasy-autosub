@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { elementsByTag, elementsWithClass, renderMarkup, textOf } from "../test-support";
-import { BoardRow, BoardRowGap } from "./board-row";
+import { BoardRow, EmptySlotRow } from "./board-row";
 
 const CURRY = {
   slot: "G",
@@ -48,12 +48,23 @@ describe("BoardRow", () => {
     expect(elementsWithClass(renderMarkup(<BoardRow {...CURRY} />), "opens")).toEqual([]);
   });
 
-  it("puts the live dot first, then Day-to-day, and dims a bench row", () => {
-    const html = renderMarkup(<BoardRow {...CURRY} live dayToDay bench />);
+  it.each([
+    ["out", "OUT", "OUT"],
+    ["suspended", "SUSP", "Suspended"],
+    ["day-to-day", "DTD", "Day-to-day"],
+  ] as const)("says a player is %s beside his name, short but spoken whole", (status, short, word) => {
+    const html = renderMarkup(<BoardRow {...CURRY} status={status} />);
 
-    expect(elementsWithClass(html, "row", "is-bench")).toHaveLength(1);
-    expect(html.indexOf('class="live"')).toBeLessThan(html.indexOf("Day-to-day"));
-    expect(textOf(html)).toContain("Day-to-day · GS · 7:00 PM PT vs SAC");
+    expect(textOf(html)).toContain(`Stephen Curry${short}${word}GS`);
+    expect(elementsWithClass(html, "sr-only")).toHaveLength(1);
+  });
+
+  it("marks a starter who is OUT, and dims a bench row instead", () => {
+    const starter = renderMarkup(<BoardRow {...CURRY} status="out" />);
+    const bench = renderMarkup(<BoardRow {...CURRY} status="out" bench />);
+
+    expect(elementsWithClass(starter, "row")[0]?.attributes.class).toBe("row is-out");
+    expect(elementsWithClass(bench, "row")[0]?.attributes.class).toBe("row is-bench");
   });
 
   // FS-BOARD-8: the dot is green where the points count now (a starter), grey on a bench row or
@@ -89,27 +100,8 @@ describe("BoardRow", () => {
   });
 });
 
-describe("BoardRowGap", () => {
-  it("holds an OUT starter's slot as a gap labelled OUT, with no logo", () => {
-    const html = renderMarkup(<BoardRowGap slot="C" name="Joel Embiid" weekPoints="82.1" />);
-
-    expect(elementsWithClass(html, "row-gap")[0]?.attributes.class).toBe("row-gap");
-    expect(elementsWithClass(html, "row-logo")).toEqual([]);
-    expect(textOf(html)).toBe("CJoel EmbiidOUT82.1");
-  });
-
-  it("says no status for an empty slot", () => {
-    const html = renderMarkup(<BoardRowGap slot="C" name="Empty" weekPoints="" empty />);
-
-    expect(textOf(html)).toBe("CEmpty");
-  });
-
-  it("makes a suspended starter's gap amber, labelled Suspended", () => {
-    const html = renderMarkup(
-      <BoardRowGap slot="C" name="Joel Embiid" weekPoints="82.1" suspended />
-    );
-
-    expect(elementsWithClass(html, "row-gap", "is-susp")).toHaveLength(1);
-    expect(textOf(html)).toBe("CJoel EmbiidSuspended82.1");
+describe("EmptySlotRow", () => {
+  it("names the slot and says it's empty", () => {
+    expect(textOf(renderMarkup(<EmptySlotRow slot="C" />))).toBe("CEmpty");
   });
 });

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { GameState, ProGame } from "@injurysub/espn";
 import { describe, expect, it } from "vitest";
 import type { BoardOption, BoardRosterRow, BoardStarter, TeamBoard } from "../../lib/server/board";
@@ -67,15 +68,6 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   gameState: null,
   slot: "G",
   designation: "OUT",
-  weekToDate: {
-    fantasyPoints: 46.5,
-    points: 30,
-    rebounds: 4,
-    assists: 8,
-    steals: 1,
-    blocks: 0,
-    turnovers: 3,
-  },
   forfeitTenths: 465,
   keeping: null,
   days: [
@@ -97,12 +89,9 @@ const starter = (fields: Partial<BoardStarter> = {}): BoardStarter => ({
   startingDays: [{ scoringPeriodId: 7, date: "2026-10-26", points: 46.5 }],
   request: null,
   options: [option()],
-  hiddenOptionCount: 0,
-  optionCounts: { readyNow: 1, notValid: 0 },
   ...fields,
 });
 
-// A starter who isn't OUT: he opens from his row.
 const healthy = (playerId: number, fields: Partial<BoardStarter> = {}): BoardStarter =>
   starter({
     playerId,
@@ -194,6 +183,7 @@ function view(props: Partial<BoardViewProps>) {
       commissionerName="Sam Lee"
       title="Invented Team"
       subtitle="Dana · team 1"
+      picked={null}
       {...props}
     />
   )
@@ -204,185 +194,257 @@ function view(props: Partial<BoardViewProps>) {
 const text = (html: string) => textOf(html);
 const hrefs = (html: string) => linksIn(html).map((link) => link.href);
 
-describe("BoardView: one OUT starter", () => {
-  it("leads with the headline and his card, the matchup after", () => {
+const confirm = (injured: number, replacement: number) =>
+  `/app/requests/new?injured=${injured}&replacement=${replacement}`;
+
+// Each view beside the roster by its label, a starter's name or none for no one, and which shows.
+const panels = (html: string) =>
+  elementsWithClass(html, "pick-panel").map(({ attributes }) => ({
+    label: attributes["aria-label"] ?? null,
+    shown: !("hidden" in attributes),
+  }));
+const shownPanels = (html: string) => panels(html).filter((each) => each.shown);
+const currentRow = (html: string) =>
+  elementsWithClass(html, "pick-row").find((each) => each.attributes["aria-current"] === "true")
+    ?.attributes.href;
+// The markup of one starter's view.
+const panelOf = (html: string, label: string) =>
+  html.split('<section class="pick-panel"').find((each) => each.includes(`"${label}"`)) ?? "";
+
+describe("BoardView: the roster", () => {
+  it("links every starter to his view, in ESPN's slot order, and no bench player", () => {
     const html = view({});
 
-    expect(html.indexOf("1 starter is OUT")).toBeLessThan(html.indexOf("This week's matchup"));
-    expect(text(html)).toContain("A swap forfeits46.5pts");
-    expect(text(html)).toContain("Next game Tue 8:00 PM PT @ LAL");
-    expect(text(html)).toContain("While starting: Mon 46.5 · 1 game");
+    expect(elementsWithClass(html, "pick-row").map((each) => each.attributes.href)).toEqual([
+      "/app?starter=6606",
+      "/app?starter=111",
+      "/app?starter=222",
+    ]);
+    expect(hrefs(html)).not.toContain(`/app?starter=${SHARPE}`);
   });
 
-  it("offers Choose on a phone and his options under the card at 1280", () => {
+  it("marks who is OUT and day-to-day, and gives live games a dot, starters' and bench's", () => {
     const html = view({});
 
-    expect(hrefs(html)).toContain("/app/requests/new?injured=6606");
-    expect(text(html)).toContain("1 ready now");
-    expect(elementsWithClass(html, "phone-only").length).toBeGreaterThan(0);
-    expect(hrefs(html)).toContain("/app/requests/new?injured=6606&replacement=5144091");
-    expect(text(html)).toContain("Ready now · 1");
+    expect(text(html)).toContain("Damian LillardOUT");
+    expect(elementsWithClass(html, "row", "is-out")).toHaveLength(1);
+    expect(text(html)).toContain("Player 222DTD");
+    expect(text(html)).toContain("BKN · Live, Q3 vs BOS");
+    expect(html.match(/aria-label="Live"/g)).toHaveLength(2);
   });
 
-  it("says over his options what keeping him projects to", () => {
-    const options = [option({ projected: 72.3 })];
-    const html = view({ board: found({ starters: [starter({ keeping: 46.5, options })] }) });
-
-    expect(text(html)).toContain("Keeping him projects to 47");
-    expect(text(html)).toContain("72projected");
-  });
-
-  it("shows his request instead of options, under the line that says so", () => {
+  it("holds an empty starting slot, and leaves out an empty bench one", () => {
+    const empty = (slot: string) => ({ slot, player: null });
+    const roster = found().roster;
     const html = view({
       board: found({
-        starters: [
-          starter({
-            options: [],
-            optionCounts: { readyNow: 0, notValid: 0 },
-            request: {
-              requestId: "22222222-2222-4222-8222-222222222222",
-              status: "executing",
-              injuredName: "Damian Lillard",
-              replacementName: "Jeremiah Fears",
-              filedAt: new Date("2026-10-28T01:41:00.000Z"),
-              amountTenths: -878,
-            },
-          }),
-        ],
+        roster: {
+          ...roster,
+          starters: [...roster.starters, empty("UTIL")],
+          bench: [...roster.bench, empty("BE")],
+        },
       }),
     });
 
-    expect(text(html)).not.toContain("already has a request");
-    expect(hrefs(html)).toContain("/app/requests/22222222-2222-4222-8222-222222222222");
-    expect(text(html)).toContain("Fears in for Lillard−87.8Asked 6:41 PM PTIn progress");
-    expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606");
+    expect(text(html)).toContain("UTILEmpty");
+    expect(elementsWithClass(html, "row-gap")).toHaveLength(1);
   });
 
-  it("says no bench player fits, and that the commissioner can look further", () => {
-    const html = view({
-      board: found({
-        starters: [starter({ options: [], optionCounts: { readyNow: 0, notValid: 2 } })],
-      }),
-    });
+  it("shows tip times and no live dot when the game states weren't read", () => {
+    const board = found();
+    const unread = (rows: BoardRosterRow[]) =>
+      rows.map((each) =>
+        each.player ? { ...each, player: { ...each.player, gameState: null } } : each
+      );
+    const { starters, bench } = board.roster;
+    const roster = { ...board.roster, starters: unread([...starters]), bench: unread([...bench]) };
+    const html = view({ board: { ...board, roster } });
 
-    expect(text(html)).toContain("No one on your bench fits a legal lineup with Lillard out.");
-    expect(text(html)).toContain("Sam can still settle it by hand.");
-    expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606");
+    expect(text(html)).toContain("BKN · 8:00 PM PT vs BOS");
+    expect(html).not.toContain('aria-label="Live"');
   });
 });
 
-describe("BoardView: a starter who isn't OUT", () => {
-  const closed = (html: string) =>
-    elementsWithClass(html, "starter").every((each) => !("open" in each.attributes));
-  const chooseFor = (playerId: number) => `/app/requests/new?injured=${playerId}`;
-
-  it("opens his card from his row, closed at first; an OUT starter's and a bench row don't", () => {
+describe("BoardView: who is picked", () => {
+  it("opens on the OUT starter on a wide screen, and on a phone keeps to the roster", () => {
     const html = view({});
 
-    expect(elementsWithClass(html, "starter")).toHaveLength(2);
-    expect(closed(html)).toBe(true);
-    expect(hrefs(html)).toContain(chooseFor(111));
-    expect(hrefs(html)).not.toContain(chooseFor(SHARPE));
+    expect(text(html)).toContain("1 starter is OUT");
+    expect(shownPanels(html)).toEqual([{ label: "Damian Lillard", shown: true }]);
+    expect(currentRow(html)).toBe("/app?starter=6606");
+    expect(elementsWithClass(html, "is-picked")).toEqual([]);
   });
 
-  it("shows on his row what his card says a swap forfeits", () => {
+  it("shows the starter the address names instead, filling a phone's screen", () => {
+    const html = view({ picked: 222 });
+
+    expect(shownPanels(html)).toEqual([{ label: "Player 222", shown: true }]);
+    expect(currentRow(html)).toBe("/app?starter=222");
+    expect(elementsWithClass(html, "is-picked")).toHaveLength(1);
+    expect(linksIn(html)).toContainEqual({ href: "/app?starter=222", text: "Refresh" });
+    expect(linksIn(html)).toContainEqual({ href: "/app", text: "Team" });
+  });
+
+  it("opens on the first OUT starter still to be asked about, then a suspended one", () => {
+    const request = {
+      ...{ requestId: "22222222-2222-4222-8222-222222222222", status: "queued" as const },
+      ...{ injuredName: "Damian Lillard", replacementName: "Jeremiah Fears" },
+      ...{ filedAt: NOW, amountTenths: -465 },
+    };
+    const second = starter({ playerId: 333, name: "Second Out" });
+    const suspended = starter({ playerId: 444, name: "Sus Pended", designation: "SUSPENSION" });
+    const opensOn = (...starters: BoardStarter[]) =>
+      shownPanels(view({ board: found({ starters }) })).map((each) => each.label);
+
+    expect(opensOn(suspended, starter(), second)).toEqual(["Damian Lillard"]);
+    expect(opensOn(starter({ request }), second)).toEqual(["Second Out"]);
+    expect(opensOn(healthy(111), suspended)).toEqual(["Sus Pended"]);
+    expect(opensOn(starter({ request }))).toEqual(["Damian Lillard"]);
+  });
+
+  it("shows the matchup and how to start when no one needs replacing", () => {
+    const html = view({ board: found({ starters: [healthy(111)] }) });
+
+    expect(text(html)).toContain("No one is OUT");
+    expect(shownPanels(html)).toEqual([{ label: null, shown: true }]);
+    expect(text(html)).toContain("Pick a starter to see who could replace him.");
+    expect(text(html)).toContain("Week 2 · Mon Oct 26 – Sun Nov 1");
+    expect(text(html)).toContain("412.5+31.2 today, live");
+    expect(text(html)).toContain("Rivals398.1+20.0 today, live");
+    expect(elementsWithClass(html, "is-none")).toHaveLength(1);
+  });
+});
+
+describe("BoardView: a starter's view", () => {
+  it("has his week and what a swap forfeits, over his options and their projections", () => {
+    const options = [option({ projected: 72.3 })];
+    const html = view({ board: found({ starters: [starter({ keeping: 46.5, options })] }) });
+    const panel = text(panelOf(html, "Damian Lillard"));
+
+    expect(panel).toContain("GOUTDamian LillardPOR · PGA swap forfeits46.5");
+    expect(panel).toContain("Mon46.5Tue@LAL");
+    expect(panel).toContain("Keep Lillard46.5 so far, OUT47if you keep");
+    expect(panel).toContain("Ready now · 1Projected this week");
+    expect(panel).toContain("72if you swap");
+    expect(hrefs(html)).toContain(confirm(LILLARD, FEARS));
+  });
+
+  it("is the same for a healthy starter as for an OUT one", () => {
     const html = view({});
-    const [, card = ""] = html.split("<details");
 
-    expect(text(card.slice(0, card.indexOf("</summary>")))).toContain("12.5");
-    expect(text(card)).toContain("12.5points this week");
-    expect(text(card)).toContain("Swap forfeits 12.5");
+    expect(text(panelOf(html, "Player 111"))).toContain("A swap forfeits12.5");
+    expect(hrefs(html)).toContain(confirm(111, FEARS));
+    expect(hrefs(html)).toContain(confirm(222, FEARS));
   });
 
-  it("says on the card of a starter who came in this week that his bench points didn't count", () => {
+  it("names a starter whole when a teammate shares his surname", () => {
+    const roster = found().roster;
+    const html = view({
+      board: found({
+        roster: {
+          ...roster,
+          starters: [row("F", 1, { name: "Baba Miller" }), row("F", 2, { name: "Bo Miller" })],
+        },
+        starters: [healthy(1, { name: "Baba Miller", keeping: 33 })],
+      }),
+    });
+
+    expect(text(html)).toContain("Keep Baba Miller");
+  });
+
+  it("says that a starter who came in this week has bench points that didn't count", () => {
     const days = [
       {
-        scoringPeriodId: 7,
-        date: "2026-10-26",
-        countedTenths: null,
-        scoredTenths: 270,
-        game: null,
+        ...{ scoringPeriodId: 7, date: "2026-10-26", game: null },
+        ...{ countedTenths: null, scoredTenths: 270 },
       },
     ];
     const html = (fields: Partial<BoardStarter>) =>
       text(view({ board: found({ starters: [healthy(111, fields)] }) }));
 
-    const cameIn = html({ days, forfeitTenths: 0, weekPoints: 27 });
-    expect(cameIn).toContain("0.0counted this week");
-    expect(cameIn).toContain("27.0 on your bench didn't count.");
-    expect(html({})).toContain("points this week");
+    expect(html({ days, forfeitTenths: 0, weekPoints: 27 })).toContain(
+      "27.0 on your bench didn't count."
+    );
     expect(html({})).not.toContain("didn't count");
   });
 
-  it.each([
-    ["stale", { stale: true }],
-    ["over", { week: { ...found().week, afterLastGame: true } }],
-  ] as const)("still opens his card, with nothing to press, when the read is %s", (_, fields) => {
-    const html = view({ board: found(fields) });
-
-    expect(elementsWithClass(html, "starter")).toHaveLength(2);
-    expect(hrefs(html)).not.toContain(chooseFor(111));
-    expect(text(html)).not.toContain("Swap forfeits");
-    expect(text(html)).not.toContain("Any starter can be swapped");
-  });
-
-  it("says what stands in the way on his card: no one fits, or his request", () => {
-    const requestId = "22222222-2222-4222-8222-222222222222";
-    const request = {
-      ...{ requestId, status: "queued" as const, amountTenths: -125 },
-      ...{ injuredName: "Player 222", replacementName: "Jeremiah Fears", filedAt: NOW },
-    };
+  it("says an earlier swap leaves what he forfeits unknown, with nothing to compare", () => {
     const html = view({
-      board: found({
-        starters: [
-          healthy(111, { options: [], optionCounts: { readyNow: 0, notValid: 1 } }),
-          healthy(222, { options: [], optionCounts: { readyNow: 0, notValid: 0 }, request }),
-        ],
-      }),
+      board: found({ starters: [healthy(111, { forfeitTenths: null, keeping: null })] }),
     });
 
-    expect(text(html)).toContain("No one on your bench fits a legal lineup with 111 out.");
+    expect(text(html)).toContain("An earlier swap leaves what he forfeits unknown.");
+    expect(text(html)).not.toContain("if you keep");
+  });
+
+  it("keeps Not valid behind Show why, saying Hide once open", () => {
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
+    const notValid = { status: "not_valid", reason: "no_valid_lineup" } as const;
+    const options = [
+      option(),
+      option({ playerId: 2, ...notValid }),
+      option({ playerId: 3, ...notValid }),
+    ];
+    const html = view({ board: found({ starters: [starter({ options })] }) });
+
+    expect(text(html)).toContain("Not valid · 2Show whyHide");
+    expect(text(html)).toContain("No legal lineup with him in it.");
+    expect(hrefs(html)).not.toContain(confirm(LILLARD, 2));
+    expect(css).toMatch(/summary\.disclosure \.when-open\s*\{\s*display: none;/);
+    expect(css).toMatch(
+      /details\[open\] > summary\.disclosure \.when-closed\s*\{\s*display: none;/
+    );
+    expect(css).toMatch(
+      /details\[open\] > summary\.disclosure \.when-open\s*\{\s*display: inline;/
+    );
+  });
+
+  it("shows his request instead of options", () => {
+    const requestId = "22222222-2222-4222-8222-222222222222";
+    const request = {
+      ...{ requestId, status: "executing" as const, amountTenths: -878 },
+      ...{ injuredName: "Damian Lillard", replacementName: "Jeremiah Fears" },
+      filedAt: new Date("2026-10-28T01:41:00.000Z"),
+    };
+    const html = view({ board: found({ starters: [starter({ options: [], request })] }) });
+
     expect(hrefs(html)).toContain(`/app/requests/${requestId}`);
-    expect(hrefs(html)).not.toContain(chooseFor(111));
-    expect(hrefs(html)).not.toContain(chooseFor(222));
+    expect(text(html)).toContain("Fears in for Lillard−87.8Asked 6:41 PM PTIn progress");
+    expect(text(html)).not.toContain("No one on your bench fits");
+  });
+
+  it("says no bench player fits, and that the commissioner can look further", () => {
+    const options = [option({ status: "not_valid", reason: "no_valid_lineup" })];
+    const html = view({ board: found({ starters: [starter({ options })] }) });
+
+    expect(text(html)).toContain("No one on your bench fits a legal lineup with Lillard out.");
+    expect(text(html)).toContain("Sam can still settle it by hand.");
+    expect(text(html)).toContain("Not valid · 1");
+    expect(hrefs(html)).not.toContain(confirm(LILLARD, FEARS));
+  });
+
+  it.each([
+    ["now", "Ready now · 1"],
+    ["approval", "Ready once Sam approves · 1"],
+    ["commissioner", "Sam makes it · 1"],
+  ] as const)("labels the options for the %s route", (readyRoute, label) => {
+    expect(text(view({ board: found({ readyRoute }) }))).toContain(label);
+  });
+
+  it("marks an option whose game is on as live, with its quarter", () => {
+    const live = option({ gameState: LIVE, todaysGame: game({ opponent: "ATL", home: true }) });
+    const html = view({ board: found({ starters: [starter({ options: [live] })] }) });
+
+    expect(text(panelOf(html, "Damian Lillard"))).toContain("Live, Q3 vs ATL");
   });
 });
 
-describe("BoardView: other headlines", () => {
-  it("gives each of several OUT starters his own Choose at every width", () => {
-    const html = view({
-      board: found({
-        starters: [starter(), starter({ playerId: 4065648, name: "Jayson Tatum", slot: "F" })],
-      }),
-    });
+describe("BoardView: the head and the freshness line", () => {
+  it("has the team, who is OUT and the score in one place", () => {
+    const html = view({});
 
-    expect(text(html)).not.toContain("one at a time");
-    expect(hrefs(html)).toEqual(
-      expect.arrayContaining([
-        "/app/requests/new?injured=6606",
-        "/app/requests/new?injured=4065648",
-      ])
-    );
-    expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606&replacement=5144091");
-  });
-
-  it("leads with the matchup when no starter is OUT, and says any can be swapped", () => {
-    const html = view({ board: found({ starters: [healthy(111)] }) });
-
-    expect(html.indexOf("This week's matchup")).toBeLessThan(html.indexOf("No starters are OUT"));
-    expect(text(html)).toContain("Any starter can be swapped; his row opens his card.");
-  });
-
-  it("gives a suspended starter an amber card, his swap like any other's", () => {
-    const html = view({
-      board: found({
-        starters: [starter({ designation: "SUSPENSION" })],
-      }),
-    });
-
-    expect(text(html)).toContain("1 starter is suspended");
-    expect(text(html)).not.toContain("Sam decides");
-    expect(hrefs(html)).toContain("/app/requests/new?injured=6606");
+    expect(text(html)).toContain("Invented Team1 starter is OUT");
+    expect(text(html)).toContain("Week 2 vs Rivals412.5 vs 398.1 live");
   });
 
   it("says in a playoff week that the commissioner settles every swap, and a bye has no opponent", () => {
@@ -392,50 +454,8 @@ describe("BoardView: other headlines", () => {
     });
 
     expect(text(html)).toContain("In playoff weeks Sam settles every request. You can still ask.");
-    expect(text(html)).toContain("Playoffs · Week 19 · Mon Oct 26 – Sun Nov 1");
+    expect(text(html)).toContain("Playoffs · Week 19 · bye412.5");
     expect(text(html)).toContain("No opponent");
-  });
-});
-
-describe("BoardView: the matchup, the roster and the freshness line", () => {
-  it("shows each side's total and today's live points, labelled", () => {
-    const html = view({});
-
-    expect(text(html)).toContain("Week 2 · Mon Oct 26 – Sun Nov 1");
-    expect(text(html)).toContain("412.5+31.2 today, live");
-    expect(text(html)).toContain("Rivals398.1+20.0 today, live");
-  });
-
-  it("marks an OUT starter's row as a gap and gives live games a dot, starters' and bench's", () => {
-    const html = view({});
-
-    expect(elementsWithClass(html, "row-gap")).toHaveLength(1);
-    expect(text(html)).toContain("BKN · Live, Q3 vs BOS");
-    expect(text(html)).toContain("Day-to-day · BKN · next Thu");
-    expect(elementsWithClass(html, "live").length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("shows tip times and no live dot when the game states weren't read", () => {
-    const board = found();
-    const unread = {
-      ...board,
-      roster: {
-        ...board.roster,
-        starters: board.roster.starters.map((each) =>
-          each.player ? { ...each, player: { ...each.player, gameState: null } } : each
-        ),
-        bench: board.roster.bench.map((each) =>
-          each.player ? { ...each, player: { ...each.player, gameState: null } } : each
-        ),
-      },
-    };
-    const html = view({ board: unread });
-
-    expect(text(html)).toContain("BKN · 8:00 PM PT vs BOS");
-    expect(
-      elementsWithClass(html, "row-meta").some((each) => each.attributes.class?.includes("live"))
-    ).toBe(false);
-    expect(html).not.toContain('aria-label="Live"');
   });
 
   it("says when ESPN was read, with Refresh", () => {
@@ -458,7 +478,9 @@ describe("BoardView: stale, late and unread", () => {
     expect(text(html)).toContain("412.5+31.2 today");
     expect(text(html)).not.toContain("today, live");
     expect(html).not.toContain('aria-label="Live"');
-    expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606");
+    expect(hrefs(html)).not.toContain(confirm(LILLARD, FEARS));
+    expect(shownPanels(html)).toEqual([{ label: "Damian Lillard", shown: true }]);
+    expect(text(html)).not.toContain("if you keep");
   });
 
   it("says no more swaps after the week's last game, and when ESPN's day ends", () => {
@@ -468,7 +490,9 @@ describe("BoardView: stale, late and unread", () => {
     expect(text(html)).toContain(
       "ESPN's day ends at midnight PT; it can still correct stats after that."
     );
-    expect(hrefs(html)).not.toContain("/app/requests/new?injured=6606");
+    expect(hrefs(html)).not.toContain(confirm(LILLARD, FEARS));
+    expect(shownPanels(html)).toEqual([{ label: "Damian Lillard", shown: true }]);
+    expect(text(html)).not.toContain("if you keep");
   });
 
   it.each([

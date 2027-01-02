@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { elementsWithClass, renderMarkup, textOf } from "../test-support";
-import { MatchupScore } from "./matchup-score";
+import { MatchupScore, ScoreLine, type ScoreLineProps } from "./matchup-score";
 
 const WEEK = "Week 4 · Mon Nov 9 – Sun Nov 15";
 
@@ -33,5 +33,20 @@ describe("MatchupScore", () => {
 
     expect(elementsWithClass(html, "live")).toEqual([]);
     expect(textOf(html)).toBe(`${WEEK}Glass Cannons0.0vsNo opponent—Bye this week`);
+  });
+});
+
+describe("ScoreLine", () => {
+  const line = { week: "Week 4 vs Rivals", mine: "590.7", opponent: "630.5", live: true };
+  const text = (fields: Partial<ScoreLineProps>) =>
+    textOf(renderMarkup(<ScoreLine {...line} {...fields} />)).replaceAll("<!-- -->", "");
+
+  it("says both totals in one line, and whether ours is moving", () => {
+    expect(text({})).toBe("Week 4 vs Rivals590.7 vs 630.5 live");
+    expect(text({ live: false })).toBe("Week 4 vs Rivals590.7 vs 630.5");
+  });
+
+  it("has only our total in a bye week", () => {
+    expect(text({ week: "Week 19 · bye", opponent: null, live: false })).toBe("Week 19 · bye590.7");
   });
 });

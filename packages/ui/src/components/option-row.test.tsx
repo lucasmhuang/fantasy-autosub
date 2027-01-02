@@ -1,21 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { elementsWithClass, renderMarkup, textOf } from "../test-support";
+import { elementsByTag, elementsWithClass, renderMarkup, textOf } from "../test-support";
 import { Note } from "./note";
-import { OptionRow } from "./option-row";
+import { OptionRow, type OptionStats } from "./option-row";
+
+const STATS: OptionStats = {
+  seasonAverage: "27.8",
+  gamesLeft: "3",
+  gameDays: "Fri, Sat, Sun",
+  wontCount: "38.7",
+  projected: "83",
+};
 
 const REID = {
   name: "Naz Reid",
   team: "MIN",
   face: { src: "/faces/reid.png" },
-  meta: "MIN · PF/C · avg 27.8",
-  games: "3 games left · Fri, Sat, Sun",
-  projected: "83",
+  meta: "MIN · PF/C",
+  stats: STATS,
   href: "/app/requests/new?injured=1&replacement=2",
   label: "Naz Reid, ready now, projected 83 points",
 };
 
+const text = (html: string) => textOf(html).replaceAll("&#x27;", "'");
+
 describe("OptionRow", () => {
-  it("links to Confirm, named for the outcome, with what he's projected to score", () => {
+  it("links to Confirm, named for the outcome, his numbers labelled in columns", () => {
     const html = renderMarkup(<OptionRow {...REID} />);
 
     expect(elementsWithClass(html, "orow")[0]).toEqual({
@@ -27,40 +36,42 @@ describe("OptionRow", () => {
         "aria-label": REID.label,
       },
     });
-    expect(textOf(html)).toBe(
-      "Naz ReidMIN · PF/C · avg 27.83 games left · Fri, Sat, Sun83projected"
+    expect(text(html)).toBe(
+      "Naz ReidMIN · PF/CSeason avg27.8Games left3 Fri, Sat, SunWon't count38.783if you swap"
     );
   });
 
-  it("shows no projection for a player with no season average", () => {
-    const html = renderMarkup(<OptionRow {...REID} projected={null} />);
+  it("strikes out the points that won't count, and has a dash where there are none", () => {
+    expect(elementsByTag(renderMarkup(<OptionRow {...REID} />), "s")).toHaveLength(1);
 
-    expect(textOf(html)).not.toContain("projected");
+    const none = renderMarkup(<OptionRow {...REID} stats={{ ...STATS, wontCount: null }} />);
+    expect(elementsByTag(none, "s")).toEqual([]);
+    expect(text(none)).toContain("Won't count—");
   });
 
-  it("says his points already scored won't count in plain text, not a warning box", () => {
-    const scored = "38.7 already scored won't count";
-    const html = renderMarkup(<OptionRow {...REID} alreadyScored={scored} />);
+  it("has a dash for a player whose projection can't be told", () => {
+    const html = renderMarkup(<OptionRow {...REID} stats={{ ...STATS, projected: null }} />);
 
-    expect(textOf(html)).toMatch(/Sun38\.7 already scored won.*t count/);
-    expect(elementsWithClass(html, "note")).toEqual([]);
+    expect(text(html)).toContain("—if you swap");
   });
 
-  it("puts a live dot before his games only while his game is on, and the notes last", () => {
+  it("gives a live game its own line with the dot, and puts the notes last", () => {
     const note = <Note kind="move">Takes the open UTIL.</Note>;
-    const html = renderMarkup(<OptionRow {...REID} live notes={note} />);
+    const html = renderMarkup(<OptionRow {...REID} live="Live, Q3 @ HOU" notes={note} />);
 
     expect(elementsWithClass(renderMarkup(<OptionRow {...REID} />), "live")).toEqual([]);
     expect(elementsWithClass(html, "live")).toHaveLength(1);
-    expect(textOf(html)).toMatch(/Takes the open UTIL\.$/);
+    expect(text(html)).toContain("MIN · PF/CLive, Q3 @ HOUSeason avg");
+    expect(text(html)).toMatch(/Takes the open UTIL\.$/);
   });
 
-  it("is no link when the player isn't valid", () => {
-    const html = renderMarkup(<OptionRow {...REID} href={undefined} />);
+  it("is no link and has no numbers when the player isn't valid", () => {
+    const html = renderMarkup(<OptionRow {...REID} href={undefined} stats={undefined} />);
 
     expect(elementsWithClass(html, "orow")[0]).toEqual({
       tag: "div",
       attributes: { class: "orow is-not-valid", style: "--team:var(--team-min)" },
     });
+    expect(text(html)).toBe("Naz ReidMIN · PF/C");
   });
 });

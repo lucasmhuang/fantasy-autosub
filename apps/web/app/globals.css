@@ -137,10 +137,62 @@
     gap: var(--space-20);
     min-width: 0;
   }
-  .stack-6 {
+  /* The Team page: the roster, and the starter picked from it, in its place on a phone. */
+  .team-page,
+  .team-cols,
+  .team-roster,
+  .team-side {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-20);
+    min-width: 0;
+  }
+  .team-side,
+  .is-picked .team-head,
+  .is-picked .team-roster,
+  .is-picked .team-requests {
+    display: none;
+  }
+  .is-picked .team-side {
+    display: flex;
+    gap: var(--space-8);
+  }
+  .team-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-16);
+  }
+  .answer {
+    margin-top: var(--space-6);
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .answer-words {
+    font-weight: 500;
+  }
+  .answer .is-out {
+    color: var(--out);
+  }
+  .answer .is-susp {
+    color: var(--wait);
+  }
+  .score-line {
+    flex: none;
+    max-width: 55%;
+    font-size: 12px;
+    text-align: right;
+    color: var(--text-meta);
+  }
+  .score-line b {
+    font: 600 26px / 1.2 var(--font-display);
+    color: var(--text);
+  }
+  .score-line em {
+    margin-left: var(--space-4);
+    font-style: normal;
+    color: var(--ok);
   }
   .stack-8 {
     display: flex;
@@ -175,16 +227,6 @@
     justify-content: space-between;
     gap: var(--space-8);
     min-height: var(--size-target);
-  }
-  /* Cut-outs are drawn wider than their window; the reset's max-width must not shrink this one. */
-  .thumb img {
-    max-width: none;
-  }
-  .choosehead {
-    display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
-    gap: var(--space-14);
-    align-items: center;
   }
   /* A disclosure drawn as the system's .disclosure, without the browser's marker. */
   summary.disclosure {
@@ -261,10 +303,6 @@
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
   }
-  /* The OUT card's face gives way on a narrow phone, so the card's text stays clear of it. */
-  .out-art .hs {
-    width: min(256px, 62vw);
-  }
   /* A row's games as dots: filled for played, hollow for left. A matchup longer than a week wraps
      them. */
   .pips {
@@ -298,89 +336,91 @@
     background: var(--text-2);
     box-shadow: none;
   }
-  /* A starter's row opens his card in its place: one or the other shows, inside the one summary
-     that toggles them. */
-  .starter > summary {
+  /* A starter's row opens his view; the one shown beside the roster is ringed. */
+  .pick-row {
     display: block;
-    list-style: none;
-    cursor: pointer;
     border-radius: var(--radius-12);
+    color: var(--text);
   }
-  .starter > summary::-webkit-details-marker {
-    display: none;
+  .pick-row:hover {
+    color: var(--text);
   }
-  .starter > summary:hover .row {
+  .pick-row:hover .row {
     box-shadow: var(--shadow-hover);
   }
-  .starter[open] {
+  .row-who {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+  }
+  .row-who .pill {
+    flex: none;
+  }
+  .row.is-out {
+    background: linear-gradient(
+      90deg,
+      var(--out-fill) 0px,
+      color-mix(in oklab, var(--out-fill) 50%, var(--surface)) 80px,
+      var(--out-card) 140px
+    );
+    box-shadow: inset 0 0 0 1px var(--out-edge);
+  }
+  .row.is-out .row-face img {
+    filter: grayscale(0.8);
+  }
+  /* The starter picked from the roster: his card, over who could replace him. */
+  .pick-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-20);
+  }
+  .pick-panel[hidden] {
+    display: none;
+  }
+  .starter {
     border-radius: var(--radius-18);
     background: var(--surface);
     box-shadow: var(--shadow-hairline);
-  }
-  .starter[open] > summary {
-    border-radius: var(--radius-18) var(--radius-18) 0 0;
-  }
-  /* Each is a fold, a one-row grid: 0fr shuts it and 1fr opens it to its content's height, which
-     Safari can animate where it can't animate a height of auto. So is the card's body. Shut, it's
-     hidden from screen readers and the keyboard too. */
-  .starter-fold,
-  .starter::details-content {
-    display: grid;
-    grid-template-rows: 0fr;
-    /* Clipped here, not at the row inside, which is shorter than its grid while it moves. */
     overflow: hidden;
-    visibility: hidden;
   }
-  .starter-fold {
-    opacity: 0;
+  .starter.is-out {
+    background: var(--out-card);
+    box-shadow: var(--shadow-out-edge);
   }
-  /* Safari applies the browser's own hiding at the first frame of closing, so visibility hides the
-     body instead. */
-  .starter::details-content {
-    content-visibility: visible;
-  }
-  /* Around what folds, whose own height or padding would hold the fold open. */
-  .starter-inner {
-    min-height: 0;
-  }
-  .starter:not([open]) > summary .is-row,
-  .starter[open] > summary .is-art {
-    grid-template-rows: 1fr;
-    visibility: visible;
-    opacity: 1;
-  }
-  .starter[open]::details-content {
-    grid-template-rows: 1fr;
-    visibility: visible;
+  .starter.is-suspended {
+    background: var(--susp-card);
+    box-shadow: inset 0 0 0 1px var(--susp-edge);
   }
   .starter-art {
     position: relative;
-    min-height: 176px;
+    min-height: 150px;
     overflow: hidden;
-    border-radius: inherit;
     background: linear-gradient(
       115deg,
       color-mix(in oklab, var(--team, var(--surface-raised)) 12%, var(--surface)) 30%,
       color-mix(in oklab, var(--team, var(--surface-raised)) 62%, var(--surface)) 100%
     );
   }
+  .is-out > .starter-art {
+    background: linear-gradient(115deg, var(--out-card) 40%, var(--out-slate) 100%);
+  }
+  .is-suspended > .starter-art {
+    background: linear-gradient(115deg, var(--susp-card) 40%, var(--out-slate) 100%);
+  }
   .starter-art .hs {
     position: absolute;
-    right: -22px;
+    right: -14px;
     bottom: 0;
-    width: min(236px, 58vw);
+    width: min(196px, 52vw);
   }
-  /* The open card's top closes it: the row's chevron, turned up. */
-  .starter-art .closes {
-    position: absolute;
-    top: var(--space-14);
-    right: var(--space-14);
-    transform: rotate(180deg);
-    color: var(--text-2);
+  .is-out > .starter-art .hs,
+  .is-suspended > .starter-art .hs {
+    filter: grayscale(0.7) brightness(0.9);
   }
   .starter-art .copy {
     position: relative;
-    padding: var(--space-16);
+    padding: var(--space-12) var(--space-14);
   }
   .starter-art .out-slot {
     color: var(--text);
@@ -388,8 +428,8 @@
   }
   .starter-name {
     max-width: 62%;
-    margin-top: var(--space-10);
-    font-size: 21px;
+    margin: var(--space-8) 0 0;
+    font-size: 19px;
     font-weight: 650;
     line-height: 1.2;
   }
@@ -398,21 +438,29 @@
     font-size: 12px;
     color: var(--text-meta);
   }
+  .starter-label {
+    margin-top: var(--space-10);
+    color: var(--text-2);
+  }
+  .is-out .starter-label {
+    color: var(--out);
+  }
+  .is-suspended .starter-label {
+    color: var(--wait);
+  }
   .starter-points {
-    margin-top: var(--space-14);
-    font: 600 44px / 1 var(--font-display);
+    margin-top: var(--space-4);
+    font: 600 40px / 1 var(--font-display);
     font-variant-numeric: tabular-nums;
   }
-  .starter-unit {
-    margin-top: var(--space-4);
-    font-size: 12px;
-    color: var(--text-2);
+  .is-out .starter-points {
+    color: var(--out-strong);
   }
   .starter-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-14);
-    padding: var(--space-14);
+    gap: var(--space-12);
+    padding: var(--space-12) var(--space-14);
   }
   .starter-week {
     display: grid;
@@ -461,51 +509,48 @@
   .starter-week .is-today span {
     color: var(--text);
   }
-  .starter-facts {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-8);
-    margin: 0;
-  }
-  /* On a narrow phone a unit wraps under its number. */
-  .starter-facts dt {
-    white-space: nowrap;
-  }
-  .starter-facts > div + div {
-    padding-left: var(--space-14);
-    border-left: 1px solid var(--line);
-  }
-  .starter-facts dt,
-  .starter-facts dd {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-meta);
-  }
-  .starter-facts b {
-    font-size: 19px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    color: var(--text);
-  }
   .starter-note {
     font-size: 12px;
     line-height: 1.35;
     color: var(--text-meta);
   }
-  .starter-cost {
-    font-size: 13px;
-    line-height: 1.45;
-    text-align: center;
-    text-wrap: balance;
-    color: var(--text-2);
+  /* What keeping him projects to, its number over his replacements' in one column. */
+  .starter-keep {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-10) var(--space-14);
+    border-top: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.035);
   }
-  /* One bench player on Choose: his face, his games, and what he projects to. */
+  .starter-keep-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .projected {
+    flex: none;
+    text-align: right;
+  }
+  .projected b {
+    font: 600 26px / 1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .projected span {
+    display: block;
+    margin-top: var(--space-4);
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--text-meta);
+  }
+  /* One who could come in: his face, who he is, his numbers in columns, and what picking him
+     projects to. On a phone the columns go under his name. */
   .orow {
     display: grid;
     grid-template-columns: 62px minmax(0, 1fr) auto;
     column-gap: var(--space-12);
     align-items: center;
-    min-height: 92px;
+    min-height: 84px;
     padding-right: var(--space-14);
     border-radius: var(--radius-14);
     overflow: hidden;
@@ -531,7 +576,13 @@
     grid-row: 1 / span 2;
     position: relative;
     align-self: stretch;
-    min-height: 92px;
+    min-height: 84px;
+  }
+  .orow:has(.orow-notes) .orow-face {
+    grid-row-end: span 3;
+  }
+  .orow > .projected {
+    padding: var(--space-8) 0;
   }
   .orow-face .hs {
     position: absolute;
@@ -540,7 +591,7 @@
     width: 92px;
   }
   .orow-body {
-    padding: var(--space-10) 0;
+    padding: var(--space-8) 0;
   }
   .orow-name {
     font-size: 15px;
@@ -553,20 +604,37 @@
     line-height: 1.35;
     color: var(--text-meta);
   }
-  .orow .live {
-    background: var(--text-faint);
+  .orow-stats {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    margin: 0;
+    padding-bottom: var(--space-10);
   }
-  .orow-projected {
-    text-align: right;
+  .orow-stats > div + div {
+    padding-left: var(--space-10);
+    border-left: 1px solid var(--line);
   }
-  .orow-projected b {
-    font: 600 24px / 1 var(--font-display);
+  .orow-stats dt {
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--text-meta);
+  }
+  .orow-stats dd {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .orow-projected span {
-    display: block;
-    margin-top: var(--space-4);
-    font-size: 11px;
+  .orow-stats em {
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 400;
+    color: var(--text-meta);
+  }
+  .orow-stats .orow-lost {
     color: var(--text-meta);
   }
   .orow-notes {
@@ -575,30 +643,6 @@
     flex-direction: column;
     gap: var(--space-6);
     padding-bottom: var(--space-12);
-  }
-  /* What keeping the starter projects to, over the options measured against it. */
-  .keeping {
-    font-size: 14px;
-    line-height: 1.45;
-    color: var(--text-2);
-  }
-  .keeping b {
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    color: var(--text);
-  }
-  /* A starter who isn't OUT or suspended on Choose: his team's colour and no stamp. */
-  .thumb.is-playing {
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--team, var(--surface-raised)) 64%, var(--ground)) 0%,
-      color-mix(in oklab, var(--team, var(--surface-raised)) 26%, var(--ground)) 100%
-    );
-    box-shadow: var(--shadow-hairline);
-  }
-  .thumb.is-playing img {
-    bottom: 0;
-    filter: none;
   }
   /* A name wider than its note breaks inside it, as a fact's value on the same card does. */
   .note > span {
@@ -730,14 +774,76 @@
       gap: var(--space-32);
       align-items: start;
     }
+    .team-page {
+      gap: var(--space-24);
+    }
+    .team-cols {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      grid-template-rows: auto 1fr;
+      gap: var(--space-24) var(--space-32);
+      align-items: start;
+    }
+    .is-picked .team-head {
+      display: flex;
+    }
+    .team-roster,
+    .is-picked .team-roster {
+      display: flex;
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .team-requests,
+    .is-picked .team-requests {
+      display: block;
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .team-side {
+      display: flex;
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+    /* With no one picked, the requests go beside the roster, under the matchup. */
+    .is-none .team-roster {
+      grid-row: 1 / 3;
+    }
+    .is-none .team-side {
+      grid-row: 1;
+    }
+    .is-none .team-requests {
+      grid-column: 2;
+    }
+    /* Only on a screen that fits a card and a bench: a shorter one scrolls it with the page. */
+    @media (min-height: 860px) {
+      .team-side {
+        position: sticky;
+        top: var(--space-20);
+      }
+    }
+    .pick-row[aria-current="true"] .row {
+      box-shadow: inset 0 0 0 2px var(--text);
+    }
+    .starter-art {
+      min-height: 188px;
+    }
+    .starter-art .copy {
+      padding: var(--space-16);
+    }
+    .starter-art .hs {
+      width: 244px;
+    }
+    .starter-name {
+      font-size: 21px;
+    }
+    .starter-points {
+      font-size: 48px;
+    }
     .t-title {
       font-size: 36px;
     }
     .t-headline {
       font-size: 40px;
-    }
-    .t-forfeit {
-      font-size: 72px;
     }
     .page.single {
       max-width: 760px;
@@ -764,12 +870,31 @@
     .confirm-bar .btn-quiet {
       justify-content: flex-start;
     }
-    .out-art .ground {
-      width: 60%;
-      mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
-    }
     .signin {
       padding-top: calc(96px + env(safe-area-inset-top, 0px));
+    }
+  }
+  /* Wide enough for an option's numbers beside his name. */
+  @media (min-width: 1200px) {
+    .orow {
+      grid-template-columns: 62px minmax(0, 1fr) auto 64px;
+    }
+    .orow-face {
+      grid-row: 1;
+    }
+    .orow:has(.orow-notes) .orow-face {
+      grid-row-end: span 2;
+    }
+    .orow-stats {
+      grid-column: 3;
+      grid-row: 1;
+      grid-template-columns: 84px 122px 84px;
+      padding-bottom: 0;
+    }
+    .orow-stats > div,
+    .orow-stats > div + div {
+      padding-left: var(--space-12);
+      border-left: 1px solid var(--line);
     }
   }
 }
@@ -892,18 +1017,6 @@
     }
     .field-error {
       animation: fade-in var(--dur-status) var(--ease-out);
-    }
-    /* A starter's row grows into his card, and shrinks back. */
-    .starter-fold {
-      transition:
-        grid-template-rows var(--dur-light) var(--ease-out),
-        opacity var(--dur-status) linear,
-        visibility var(--dur-light);
-    }
-    .starter::details-content {
-      transition:
-        grid-template-rows var(--dur-light) var(--ease-out),
-        visibility var(--dur-light);
     }
   }
   /* Reduced, a switch's thumb jumps; its colour still changes. */

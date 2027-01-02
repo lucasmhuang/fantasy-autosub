@@ -1,4 +1,11 @@
-import { countsForEspnDay, espnDayChangeTime, espnDayLabel, formatMoment } from "@injurysub/domain";
+import {
+  countsForEspnDay,
+  espnDayChangeTime,
+  espnDayLabel,
+  formatMoment,
+  surname,
+  swapName,
+} from "@injurysub/domain";
 import {
   AdjustmentPanel,
   Button,
@@ -26,7 +33,8 @@ import {
   weekStrip,
 } from "./confirm-copy";
 import { ConfirmSubmit } from "./confirm-submit";
-import { gamesLeftText, surname } from "./option-copy";
+import { gamesLeftText } from "./option-copy";
+import { teamHref } from "./starter-pick-state";
 
 export type Confirmable = Extract<ConfirmationView, { status: "confirm" }>;
 
@@ -50,7 +58,7 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
   const amount = signedPoints(view.projection?.totalTenths ?? 0);
   const unknown = view.unknownEarlier !== null;
   const owed = (view.projection?.totalTenths ?? 0) !== 0;
-  const chooseHref = `/app/requests/new?injured=${view.starter.playerId}`;
+  const chooseHref = teamHref(view.starter.playerId);
   const changes = lineupChangeRows(edit);
   return (
     <div className="page flow">
@@ -67,7 +75,9 @@ export function ConfirmView({ view, zone, now, commissionerName, notice }: Confi
         </Button>
       </nav>
       <header className="titleblock">
-        <h1 className="t-title">{`${surname(view.option.name)} in for ${surname(view.starter.name)}`}</h1>
+        <h1 className="t-title">
+          {swapName({ injuredName: view.starter.name, replacementName: view.option.name })}
+        </h1>
         <div className="titleblock-subtitle">{confirmSubtitle(route, edit, commissioner)}</div>
       </header>
       <SwapPair view={view} />

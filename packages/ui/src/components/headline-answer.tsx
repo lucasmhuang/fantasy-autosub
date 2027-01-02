@@ -4,9 +4,8 @@ export type HeadlineAnswerProps = {
   // Starters designated OUT, and starters suspended.
   out: number;
   suspended: number;
-  // What can be done, and that ESPN can lag; none when the card below says it.
+  // That the commissioner settles every request, in a playoff week.
   sentence?: string | null;
-  id?: string;
 };
 
 function answer(out: number, suspended: number): { words: string; tone: string | null } {
@@ -19,24 +18,16 @@ function answer(out: number, suspended: number): { words: string; tone: string |
       tone: "is-susp",
     };
   }
-  return { words: "No starters are OUT", tone: null };
+  return { words: "No one is OUT", tone: null };
 }
 
-// The board's answer to "do I have a problem?". With only suspended starters it never says
-// none are OUT above a card that offers a request.
-export function HeadlineAnswer({
-  out,
-  suspended,
-  sentence,
-  id = "board-headline",
-}: HeadlineAnswerProps) {
+// The team page's answer to "do I have a problem?", under the team's name.
+export function HeadlineAnswer({ out, suspended, sentence }: HeadlineAnswerProps) {
   const { words, tone } = answer(out, suspended);
   return (
-    <section className="headline" aria-labelledby={id}>
-      <h1 id={id} className={cn("t-headline", tone)}>
-        {words}
-      </h1>
+    <div className="answer">
+      <p className={cn("answer-words", tone)}>{words}</p>
       {sentence && <p>{sentence}</p>}
-    </section>
+    </div>
   );
 }

@@ -3,8 +3,8 @@ import { renderMarkup } from "../test-support";
 import { BoardRow } from "./board-row";
 import { CardStage } from "./card-stage";
 import { OptionRow } from "./option-row";
-import { OutCard } from "./out-card";
 import { PlayerCard } from "./player-card";
+import { StarterCard } from "./starter-card";
 
 // The owner's rule (FS-BOARD-19): no card shows a lineup lock or a derived rating.
 describe("the cards", () => {
@@ -24,29 +24,28 @@ describe("the cards", () => {
         gamesLeft={2}
         live
       />,
-      <OutCard
-        key="out"
+      <StarterCard
+        key="starter"
         name="Joel Embiid"
         slot="C"
+        team="PHI"
         face={face}
         teamLine="PHI · C"
-        nextGame="Next game Thu"
+        status="out"
         forfeit="82.1"
-        days={["Mon 46.5"]}
-        games="1 game"
-        stats={[{ label: "PTS", value: "44" }]}
-      >
-        x
-      </OutCard>,
+        days={[{ day: "Mon", text: "46.5", kind: "counted" }]}
+        keep={{ name: "Embiid", from: "82.1 so far, OUT", projected: "82" }}
+      />,
       <OptionRow
         key="option"
         name="Naz Reid"
         team="MIN"
         face={face}
-        meta="MIN · C · avg 31.2"
-        games="3 games left · Wed"
-        alreadyScored="38.7 already scored won't count"
-        projected="34"
+        meta="MIN · C"
+        stats={{
+          ...{ seasonAverage: "31.2", gamesLeft: "1", gameDays: "Wed" },
+          ...{ wontCount: "38.7", projected: "34" },
+        }}
         href="/c"
         label="Naz Reid, ready now"
       />,

@@ -58,3 +58,35 @@ export function MatchupScore({ week, mine, opponent, note }: MatchupScoreProps) 
     </section>
   );
 }
+
+export type ScoreLineProps = {
+  // "Week 4 vs Rivals", or "Week 4 · bye".
+  week: string;
+  mine: string;
+  // None in a bye week.
+  opponent: string | null;
+  live: boolean;
+};
+
+// The matchup as one line beside the team's name.
+export function ScoreLine({ week, mine, opponent, live }: ScoreLineProps) {
+  return (
+    <section className="score-line" aria-label="This week's score">
+      <div className="ellipsis">{week}</div>
+      <div className="num">
+        <b>{mine}</b>
+        {opponent !== null && (
+          <>
+            {" "}
+            <span>vs</span> <b className="text-text-2">{opponent}</b>
+          </>
+        )}
+        {live && (
+          <em>
+            <span className="live" /> live
+          </em>
+        )}
+      </div>
+    </section>
+  );
+}

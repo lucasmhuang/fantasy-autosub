@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import TeamLoading from "../../app/(app)/app/loading";
 import RequestsLoading from "../../app/(app)/app/requests/(list)/loading";
 import RequestLoading from "../../app/(app)/app/requests/[id]/loading";
-import ChooseLoading from "../../app/(app)/app/requests/new/loading";
+import ConfirmLoading from "../../app/(app)/app/requests/new/loading";
 import QueueLoading from "../../app/(commish)/commish/requests/(queue)/loading";
 import DetailLoading from "../../app/(commish)/commish/requests/[id]/loading";
 import FilingLoading from "../../app/(commish)/commish/requests/new/loading";
@@ -20,7 +20,7 @@ type Case = {
 };
 
 const CASES: Case[] = [
-  { page: "the team page", Loading: TeamLoading, current: "/app", tabs: 2, head: "pagehead" },
+  { page: "the team page", Loading: TeamLoading, current: "/app", tabs: 2, head: "team-head" },
   {
     page: "the requests list",
     Loading: RequestsLoading,
@@ -28,7 +28,7 @@ const CASES: Case[] = [
     tabs: 2,
     head: "titleblock",
   },
-  { page: "Choose", Loading: ChooseLoading, current: null, tabs: 0, head: "choosehead" },
+  { page: "Confirm", Loading: ConfirmLoading, current: null, tabs: 0, head: "titleblock" },
   {
     page: "a request's page",
     Loading: RequestLoading,

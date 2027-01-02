@@ -43,7 +43,7 @@ export async function loadFilingPage(input: {
   const teamId = offered.find((each) => String(each) === input.team);
   if (teamId === undefined) return { status: "found", teams, team: null };
 
-  const board = await loadTeamBoard({ teamId, revealAll: false });
+  const board = await loadTeamBoard({ teamId });
   if (board.status === "database_down") return { status: "database_down" };
   const team = {
     teamId,

@@ -19,7 +19,6 @@ export * from "./components/matchup-score";
 export * from "./components/note";
 export * from "./components/notice";
 export * from "./components/option-row";
-export * from "./components/out-card";
 export * from "./components/player-card";
 export * from "./components/player-face";
 export * from "./components/queue-row";

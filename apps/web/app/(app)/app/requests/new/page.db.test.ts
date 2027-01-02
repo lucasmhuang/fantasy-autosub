@@ -4,7 +4,6 @@ import { linksIn, renderedMarkup, textOf } from "../../../../../components/test-
 import { forgetLastReads } from "../../../../../lib/server/board";
 import {
   callPage,
-  insertInventedRequest,
   insertInventedUser,
   insertSession,
   setRefusingWebEspn,
@@ -49,13 +48,6 @@ describe("the Confirm page's guard", () => {
     }
   );
 });
-
-// Choose: the address names the starter and no replacement yet.
-async function choose(token: string, injured: string) {
-  return renderedOrRedirect(
-    await callPage(token, () => ConfirmRequestPage({ searchParams: Promise.resolve({ injured }) }))
-  );
-}
 
 async function renderedOrRedirect(outcome: Awaited<ReturnType<typeof callPage>>) {
   if ("redirect" in outcome) return outcome;
@@ -115,30 +107,22 @@ describe("Confirm after nothing was recorded", () => {
   });
 });
 
-describe("Choose", () => {
-  webDbTest(
-    "offers the OUT starter's bench, grouped by how each would go",
-    async ({ database }) => {
-      setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-      const token = await managerOfTeam1(database.connection.db);
+describe("Confirm without a swap to show", () => {
+  const confirm = async (token: string, params: Record<string, string>) =>
+    renderedOrRedirect(
+      await callPage(token, () =>
+        ConfirmRequestPage({ searchParams: Promise.resolve({ injured: "6606", ...params }) })
+      )
+    );
 
-      const result = await choose(token, "6606");
-      const markup = "markup" in result ? result.markup : "";
+  webDbTest("sends an address with no replacement to the starter's view", async ({ database }) => {
+    const token = await managerOfTeam1(database.connection.db);
 
-      expect(markup).toContain("Replace Damian Lillard");
-      expect(textOf(markup)).toContain("G slot · a swap forfeits");
-      expect(markup).toMatch(/makes it · \d|Ready now · \d|decides · \d/);
-      expect(linksIn(markup).map((link) => link.href)).toContain(
-        "/app/requests/new?injured=6606&replacement=5144091"
-      );
-      expect(linksIn(markup)).toContainEqual(
-        expect.objectContaining({ href: "/app", text: "Team" })
-      );
-    }
-  );
+    expect(await confirm(token, {})).toEqual({ redirect: "/app?starter=6606" });
+  });
 
   webDbTest(
-    "keeps Not valid options behind a disclosure with their count",
+    "sends a replacement who can't come in back to the starter's view",
     async ({ database }) => {
       setWebEspn(
         createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }),
@@ -146,93 +130,26 @@ describe("Choose", () => {
       );
       const token = await managerOfTeam1(database.connection.db);
 
-      const result = await choose(token, "6606");
-      const markup = "markup" in result ? result.markup : "";
-
-      expect(markup).toMatch(/<details[^>]*>\s*<summary[^>]*>[\s\S]*Not valid[\s\S]*1/);
-      expect(textOf(markup)).toContain("No legal lineup with him in it.");
+      expect(await confirm(token, { replacement: "4600663" })).toEqual({
+        redirect: "/app?starter=6606",
+      });
     }
   );
-
-  webDbTest("offers a healthy starter's replacements", async ({ database }) => {
-    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-    const token = await managerOfTeam1(database.connection.db);
-
-    const result = await choose(token, "4065648");
-
-    const text = "markup" in result ? textOf(result.markup) : "";
-    expect(text).toContain("Replace Jayson Tatum");
-    expect(text).toMatch(/makes it · \d/);
-  });
-
-  webDbTest("sends a player who isn't starting back to the team page", async ({ database }) => {
-    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-    const token = await managerOfTeam1(database.connection.db);
-
-    expect(await choose(token, "5144091")).toEqual({
-      redirect: "/app?status=injured_not_starting",
-    });
-  });
-
-  webDbTest("sends a starter with a request this week to it", async ({ database }) => {
-    const { db } = database.connection;
-    setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-    const token = await managerOfTeam1(db);
-    const requestId = await insertInventedRequest(db);
-
-    expect(await choose(token, "6606")).toEqual({ redirect: `/app/requests/${requestId}` });
-  });
 
   webDbTest("says ESPN can't be reached, with the fallback and Try again", async ({ database }) => {
     forgetLastReads();
     setRefusingWebEspn("espn_unavailable");
     const token = await managerOfTeam1(database.connection.db);
 
-    const result = await choose(token, "6606");
+    const result = await confirm(token, { replacement: "5144091" });
     const markup = "markup" in result ? result.markup : "";
 
-    expect(textOf(markup)).toContain(
-      "Can't reach ESPN right now, so your options can't be checked."
-    );
-    // Copy table 2: the page is already about a ruled-OUT starter.
-    expect(textOf(markup)).not.toContain("Starter ruled OUT?");
+    expect(textOf(markup)).toContain("Can't reach ESPN right now, so this swap can't be checked.");
     expect(linksIn(markup)).toContainEqual(
-      expect.objectContaining({ href: "/app/requests/new?injured=6606", text: "Try again" })
+      expect.objectContaining({
+        href: "/app/requests/new?injured=6606&replacement=5144091",
+        text: "Try again",
+      })
     );
-  });
-
-  // FM-BOARD-1 on Choose: an old read can't say whether he's OUT now.
-  webDbTest(
-    "doesn't send a player back as no longer starting from an old read while ESPN can't be read",
-    async ({ database }) => {
-      forgetLastReads();
-      setWebEspn(createEspnReadClient({ mode: "scripted", scenario: "one-out-starter" }));
-      const token = await managerOfTeam1(database.connection.db);
-      await choose(token, "6606");
-      setRefusingWebEspn("espn_unavailable");
-
-      const result = await choose(token, "5144091");
-      const markup = "markup" in result ? result.markup : "";
-
-      expect(result).not.toEqual({ redirect: "/app?status=injured_not_starting" });
-      expect(textOf(markup)).toContain("Can't reach ESPN right now");
-    }
-  );
-
-  // FM-BOARD-4 on Choose: InjurySub's own outage is never worded as ESPN's.
-  webDbTest.for([
-    ["worker_unreachable", "Can't load your team right now"],
-    ["credentials_rejected", "ESPN refused the league's cookie"],
-    ["not_connected", "No ESPN cookie yet"],
-  ] as const)("says why when the read fails as %s", async ([code, words], { database }) => {
-    forgetLastReads();
-    setRefusingWebEspn(code);
-    const token = await managerOfTeam1(database.connection.db);
-
-    const result = await choose(token, "6606");
-    const markup = "markup" in result ? result.markup : "";
-
-    expect(textOf(markup)).toContain(words);
-    expect(textOf(markup)).not.toContain("Can't reach ESPN right now");
   });
 });

@@ -1,57 +1,35 @@
-import { formatRecentMoment, teamName } from "@injurysub/domain";
+import { formatRecentMoment, shortNames, teamName } from "@injurysub/domain";
 import {
   BoardRow,
-  BoardRowGap,
   Button,
-  FreshnessNote,
+  EmptySlotRow,
   HeadlineAnswer,
   MatchupScore,
-  Note,
   Notice,
-  OutCard,
+  ScoreLine,
   SectionHeader,
-  StarterCard,
-  StatusPill,
 } from "@injurysub/ui";
 import type { ReactNode } from "react";
-import {
-  type BoardRosterRow,
-  type BoardStarter,
-  isLoadedBoard,
-  type TeamBoard,
-} from "../../lib/server/board";
-import { faceImageProps } from "../../lib/server/images";
+import { type BoardStarter, isLoadedBoard, type TeamBoard } from "../../lib/server/board";
 import type { TeamHistory } from "../../lib/server/request-view";
 import { FreshTime } from "../shell/fresh-time";
 import {
   AFTER_LAST_GAME,
   commissionerWord,
   dayChangeNote,
-  forfeitText,
-  gamesText,
-  headlineSentence,
-  nextGameLine,
-  noOptionLines,
   noTeamCopy,
-  optionCountLine,
+  playoffsSentence,
   points,
-  pointsOrDash,
   REQUESTS_UNREAD,
-  requestPill,
+  scoreLineWeek,
   sideToday,
-  signedPoints,
   staleNotice,
-  starterDayCell,
-  starterFacts,
-  startingDayText,
-  swapCost,
-  uncountedText,
   weekLabel,
 } from "./board-copy";
 import { boardRowProps } from "./board-row-props";
-import { surname } from "./option-copy";
-import { OptionGroups } from "./option-groups";
 import { RequestRows } from "./request-rows";
+import { PickFreshness, PickLink, PickPanel, StarterPick } from "./starter-pick";
+import { StarterView } from "./starter-view";
 
 type Found = Extract<TeamBoard, { status: "board" }>;
 
@@ -64,34 +42,51 @@ export type BoardViewProps = {
   commissionerName: string | null;
   title: string;
   subtitle: string;
+  // The starter the address names, when he's starting.
+  picked: number | null;
   // The answer to a request just made or refused, from the address.
   notice?: ReactNode;
 };
 
-type Context = { zone: string; now: Date; commissioner: string; name: string | null };
+type Context = {
+  zone: string;
+  now: Date;
+  commissioner: string;
+  name: string | null;
+  picked: number | null;
+};
 
-// The manager's team page: their OUT starters first, the matchup, the roster and their requests.
+// The manager's team page: the roster, the starter picked from it, and their requests.
 export function BoardView(props: BoardViewProps) {
   const context: Context = {
     zone: props.zone,
     now: props.now,
     commissioner: commissionerWord(props.commissionerName),
     name: props.commissionerName,
+    picked: props.picked,
   };
   const requests = <YourRequests history={props.history} context={context} />;
   return (
     <div className="page">
-      <header className="pagehead">
-        <div className="min-w-0">
-          <div className="t-title ellipsis">{props.title}</div>
-          <div className="pagehead-subtitle">{props.subtitle}</div>
-        </div>
-      </header>
-      {props.notice}
       {isLoadedBoard(props.board) ? (
-        <FoundBoard board={props.board} requests={requests} context={context} />
+        <FoundBoard
+          board={props.board}
+          title={props.title}
+          notice={props.notice}
+          requests={requests}
+          context={context}
+        />
       ) : (
-        <NoTeam status={props.board.status} requests={requests} context={context} />
+        <>
+          <header className="pagehead">
+            <div className="min-w-0">
+              <div className="t-title ellipsis">{props.title}</div>
+              <div className="pagehead-subtitle">{props.subtitle}</div>
+            </div>
+          </header>
+          {props.notice}
+          <NoTeam status={props.board.status} requests={requests} context={context} />
+        </>
       )}
     </div>
   );
@@ -123,20 +118,122 @@ function NoTeam(props: {
   );
 }
 
+// The roster, and beside it (on a phone, in its place) the starter picked from it.
 function FoundBoard({
   board,
+  title,
+  notice,
   requests,
   context,
 }: {
   board: Found;
+  title: string;
   requests: ReactNode;
   context: Context;
+  notice: ReactNode;
 }) {
-  const cards = cardedStarters(board);
-  const matchup = <Matchup board={board} context={context} />;
-  const notices = (
+  const closed = board.stale || board.week.afterLastGame;
+  const names = [...board.roster.starters, ...board.roster.bench].flatMap(({ player }) =>
+    player === null ? [] : [player.name]
+  );
+  const shared = {
+    ...{ closed, route: board.readyRoute, today: board.week.today },
+    ...{ zone: context.zone, now: context.now, commissioner: context.commissioner },
+    shortName: shortNames(names),
+  };
+  return (
+    <StarterPick
+      starterIds={board.starters.map((each) => each.playerId)}
+      initial={context.picked}
+      fallback={needsYou(board)}
+    >
+      <TeamHead board={board} title={title} context={context} />
+      {notice}
+      <ClosedNotice board={board} context={context} />
+      <div className="team-cols">
+        <div className="team-roster">
+          {!board.stale && (
+            <PickFreshness
+              readAt={
+                <FreshTime
+                  at={board.readAt}
+                  time={formatRecentMoment(new Date(board.readAt), context.zone, context.now)}
+                />
+              }
+            />
+          )}
+          <Roster board={board} context={context} />
+        </div>
+        <div className="team-requests">{requests}</div>
+        <div className="team-side">
+          <nav className="backbar phone-only">
+            <Button asChild variant="ghost" back>
+              <PickLink starterId={null}>Team</PickLink>
+            </Button>
+          </nav>
+          {board.starters.map((starter) => (
+            <PickPanel key={starter.playerId} starterId={starter.playerId} label={starter.name}>
+              <StarterView {...shared} starter={starter} />
+            </PickPanel>
+          ))}
+          <PickPanel starterId={null}>
+            {!closed && <p className="text-text-2">Pick a starter to see who could replace him.</p>}
+            <Matchup board={board} />
+          </PickPanel>
+        </div>
+      </div>
+    </StarterPick>
+  );
+}
+
+// The starter a wide screen opens on: the first OUT, or else suspended, whose swap isn't already
+// asked for, then one whose is.
+function needsYou(board: Found): number | null {
+  const may = [...listedAs(board, "OUT"), ...listedAs(board, "SUSPENSION")];
+  return (may.find((each) => each.request === null) ?? may[0])?.playerId ?? null;
+}
+
+function listedAs(board: Found, designation: "OUT" | "SUSPENSION"): BoardStarter[] {
+  return board.starters.filter((each) => each.designation === designation);
+}
+
+// The team's name over who is OUT, with the score.
+function TeamHead({ board, title, context }: { board: Found; title: string; context: Context }) {
+  const { matchup, week } = board;
+  const closed = board.stale || week.afterLastGame;
+  const opponent = matchup?.opponent ?? null;
+  return (
+    <header className="team-head">
+      <div className="min-w-0">
+        <h1 className="t-title ellipsis">{title}</h1>
+        <HeadlineAnswer
+          out={listedAs(board, "OUT").length}
+          suspended={listedAs(board, "SUSPENSION").length}
+          sentence={playoffsSentence({ playoffs: week.playoffs, closed }, context.commissioner)}
+        />
+      </div>
+      {matchup !== null && (
+        <ScoreLine
+          week={scoreLineWeek(
+            week,
+            opponent === null ? null : teamName(opponent.teamId, opponent.name)
+          )}
+          mine={points(matchup.mine.total)}
+          opponent={opponent === null ? null : points(opponent.total)}
+          live={!board.stale && matchup.mine.livePoints !== null}
+        />
+      )}
+    </header>
+  );
+}
+
+// Why no request can be made now.
+function ClosedNotice({ board, context }: { board: Found; context: Context }) {
+  return (
     <>
-      {board.week.afterLastGame && <Notice tone="wait">{AFTER_LAST_GAME}</Notice>}
+      {board.week.afterLastGame && (
+        <Notice tone="wait">{`${AFTER_LAST_GAME} ${dayChangeNote(context.now, context.zone)}`}</Notice>
+      )}
       {board.stale && (
         <Notice tone="info" action={{ label: "Try again", href: "/app" }}>
           <StaleNotice board={board} context={context} />
@@ -144,86 +241,9 @@ function FoundBoard({
       )}
     </>
   );
-  const after = (
-    <>
-      {board.stale ? null : (
-        <FreshnessNote
-          readAt={
-            <FreshTime
-              at={board.readAt}
-              time={formatRecentMoment(new Date(board.readAt), context.zone, context.now)}
-            />
-          }
-          refreshHref="/app"
-        />
-      )}
-      <Roster board={board} context={context} />
-      {requests}
-    </>
-  );
-  if (cards.length === 0) {
-    return (
-      <div className="cols">
-        <div className="col">
-          {notices}
-          {matchup}
-          <Headline board={board} context={context} />
-        </div>
-        <div className="col">{after}</div>
-      </div>
-    );
-  }
-  return (
-    <div className="cols">
-      <div className="col">
-        {notices}
-        <Headline board={board} context={context} />
-        {cards.map((starter) => (
-          <OutStarterCard
-            key={starter.playerId}
-            board={board}
-            starter={starter}
-            context={context}
-          />
-        ))}
-        <DeskOptions board={board} context={context} />
-      </div>
-      <div className="col">
-        {matchup}
-        {after}
-      </div>
-    </div>
-  );
 }
 
-function listedAs(board: Found, designation: "OUT" | "SUSPENSION"): BoardStarter[] {
-  return board.starters.filter((each) => each.designation === designation);
-}
-
-// The starters whose cards stand above the list: the OUT, then the suspended.
-function cardedStarters(board: Found): BoardStarter[] {
-  return [...listedAs(board, "OUT"), ...listedAs(board, "SUSPENSION")];
-}
-
-function Headline({ board, context }: { board: Found; context: Context }) {
-  const out = listedAs(board, "OUT");
-  const suspended = listedAs(board, "SUSPENSION");
-  const only = out.length === 1 ? out[0] : undefined;
-  const sentence = headlineSentence(
-    {
-      closed: board.stale || board.week.afterLastGame,
-      outCount: out.length,
-      playoffs: board.week.playoffs,
-      beforeFirstGame:
-        only !== undefined && only.startingDays.length === 0 && board.week.beforeFirstGame,
-      onlyStarterHasRequest: only?.request != null,
-    },
-    context.commissioner
-  );
-  return <HeadlineAnswer out={out.length} suspended={suspended.length} sentence={sentence} />;
-}
-
-function Matchup({ board, context }: { board: Found; context: Context }) {
+function Matchup({ board }: { board: Found }) {
   const { matchup, week } = board;
   if (matchup === null) return null;
   const read = { stale: board.stale, beforeFirstGame: week.beforeFirstGame };
@@ -244,253 +264,52 @@ function Matchup({ board, context }: { board: Found; context: Context }) {
               today: sideToday(matchup.opponent, read),
             }
       }
-      note={week.afterLastGame ? dayChangeNote(context.now, context.zone) : undefined}
     />
   );
 }
 
-// The one OUT starter's options beside his card at 1280; on a phone, Choose has them.
-function DeskOptions({ board, context }: { board: Found; context: Context }) {
-  const starter = deskStarter(board);
-  if (starter === null) return null;
-  return (
-    <div className="desk-only">
-      <div className="stack-12">
-        <OptionGroups
-          injuredId={starter.playerId}
-          options={starter.options}
-          keeping={starter.keeping}
-          route={board.readyRoute}
-          commissioner={context.commissioner}
-          zone={context.zone}
-        />
-      </div>
-    </div>
-  );
-}
+const ROSTER_ASIDE = "Points this week";
 
-function deskStarter(board: Found): BoardStarter | null {
-  const cards = cardedStarters(board);
-  const [only] = cards;
-  if (cards.length !== 1 || only === undefined || !canChoose(board, only)) return null;
-  return only;
-}
-
-function canChoose(board: Found, starter: BoardStarter): boolean {
-  return (
-    !board.stale &&
-    !board.week.afterLastGame &&
-    starter.request === null &&
-    starter.optionCounts.readyNow > 0
-  );
-}
-
-function OutStarterCard({
-  board,
-  starter,
-  context,
-}: {
-  board: Found;
-  starter: BoardStarter;
-  context: Context;
-}) {
-  const suspended = starter.designation === "SUSPENSION";
-  const games = starter.startingDays.length;
-  return (
-    <OutCard
-      name={starter.name}
-      slot={starter.slot}
-      face={faceImageProps(String(starter.playerId), 256, { eager: true })}
-      teamLine={`${starter.proTeam} · ${starter.position}`}
-      nextGame={nextGameLine(starter.nextGame, games === 0, context.zone)}
-      forfeit={forfeitText(starter.forfeitTenths)}
-      days={starter.startingDays.map(startingDayText)}
-      games={gamesText(games)}
-      stats={statLine(starter)}
-      suspended={suspended}
-    >
-      <CardAction board={board} starter={starter} context={context} />
-    </OutCard>
-  );
-}
-
-function statLine({ weekToDate: line }: BoardStarter) {
-  return [
-    { label: "PTS", value: String(line.points) },
-    { label: "REB", value: String(line.rebounds) },
-    { label: "AST", value: String(line.assists) },
-    { label: "STL", value: String(line.steals) },
-    { label: "BLK", value: String(line.blocks) },
-    { label: "TO", value: String(line.turnovers) },
-  ];
-}
-
-// The card's end: his request, why no one fits, or Choose with its count.
-function CardAction({
-  board,
-  starter,
-  context,
-}: {
-  board: Found;
-  starter: BoardStarter;
-  context: Context;
-}) {
-  if (board.stale || board.week.afterLastGame) return null;
-  if (starter.request !== null) return <CardRequest starter={starter} context={context} />;
-  if (!canChoose(board, starter)) {
-    return (
-      <>
-        <Note kind="stop">{noOptionLines(surname(starter.name), context.commissioner)[0]}</Note>
-        <p className="text-[13px] text-text-2">
-          {noOptionLines(surname(starter.name), context.commissioner)[1]}
-        </p>
-      </>
-    );
-  }
-  return (
-    <div className={deskStarter(board) === null ? "stack-6" : "phone-only stack-6"}>
-      <ChooseButton playerId={starter.playerId} />
-      <div className="text-center text-[12px] text-text-meta">
-        {optionCountLine(starter.optionCounts, board.readyRoute, context.commissioner)}
-      </div>
-    </div>
-  );
-}
-
-function CardRequest({ starter, context }: { starter: BoardStarter; context: Context }) {
-  const request = starter.request;
-  if (request === null) return null;
-  const pill = requestPill(request.status, context.commissioner);
-  return (
-    <a className="reqrow card-request" href={`/app/requests/${request.requestId}`}>
-      <div className="title ellipsis">{`${surname(request.replacementName)} in for ${surname(request.injuredName)}`}</div>
-      <div className="t-amount">{signedPoints(request.amountTenths)}</div>
-      <div className="when">{`Asked ${formatRecentMoment(request.filedAt, context.zone, context.now)}`}</div>
-      <div className="pillcell">
-        <StatusPill kind={pill.kind}>{pill.word}</StatusPill>
-      </div>
-    </a>
-  );
-}
-
+// Every rostered player in ESPN's slot order; a starter's row opens his view.
 function Roster({ board, context }: { board: Found; context: Context }) {
-  const carded = new Set(cardedStarters(board).map((each) => each.playerId));
-  const starters = new Map(board.starters.map((each) => [each.playerId, each]));
+  const { stale } = board;
+  const { zone } = context;
   return (
     <>
       <section aria-labelledby="h-starters" className="stack-8">
-        <SectionHeader id="h-starters" caps aside="Points this week">
+        <SectionHeader id="h-starters" caps aside={ROSTER_ASIDE}>
           Starters
         </SectionHeader>
         <div className="rows">
-          {board.roster.starters.map((row, index) => (
-            <StarterRow
-              key={`${row.slot}-${index}`}
-              row={row}
-              starter={starters.get(row.player?.playerId ?? 0)}
-              carded={carded.has(row.player?.playerId ?? 0)}
-              board={board}
-              context={context}
-            />
-          ))}
-        </div>
-      </section>
-      <section aria-labelledby="h-bench" className="stack-8">
-        <SectionHeader id="h-bench" caps aside="Points this week">
-          Bench
-        </SectionHeader>
-        <div className="rows">
-          {board.roster.bench.map((row, index) =>
-            row.player === null ? (
-              <BoardRowGap
-                key={`${row.slot}-${index}`}
-                slot={row.slot}
-                name="Empty"
-                weekPoints=""
-                empty
-              />
+          {board.roster.starters.map(({ slot, player }, index) =>
+            player === null ? (
+              <EmptySlotRow key={`${slot}-${index}`} slot={slot} />
             ) : (
-              <BoardRow
-                key={`${row.slot}-${index}`}
-                {...boardRowProps(row.player, row.slot, {
-                  bench: true,
-                  stale: board.stale,
-                  zone: context.zone,
-                  pill: true,
-                })}
-              />
+              <PickLink key={player.playerId} starterId={player.playerId} className="pick-row">
+                <BoardRow {...boardRowProps(player, slot, { bench: false, stale, zone })} opens />
+              </PickLink>
             )
           )}
         </div>
       </section>
+      <section aria-labelledby="h-bench" className="stack-8">
+        <SectionHeader id="h-bench" caps aside={ROSTER_ASIDE}>
+          Bench
+        </SectionHeader>
+        <div className="rows">
+          {board.roster.bench.flatMap(({ slot, player }) =>
+            player === null
+              ? []
+              : [
+                  <BoardRow
+                    key={player.playerId}
+                    {...boardRowProps(player, slot, { bench: true, stale, zone })}
+                  />,
+                ]
+          )}
+        </div>
+      </section>
     </>
-  );
-}
-
-// A starting slot: empty, held open while his card stands above the list, or his row, which opens
-// his card.
-function StarterRow(props: {
-  row: BoardRosterRow;
-  starter: BoardStarter | undefined;
-  carded: boolean;
-  board: Found;
-  context: Context;
-}) {
-  const { row, starter, board, context } = props;
-  const { player } = row;
-  if (player === null || starter === undefined) {
-    return <BoardRowGap slot={row.slot} name="Empty" weekPoints="" empty />;
-  }
-  if (props.carded) {
-    return (
-      <BoardRowGap
-        slot={row.slot}
-        name={player.name}
-        weekPoints={pointsOrDash(player.weekPoints)}
-        suspended={player.designation === "SUSPENSION"}
-      />
-    );
-  }
-  const unknown = starter.forfeitTenths === null;
-  const note = uncountedText(starter);
-  return (
-    <StarterCard
-      row={boardRowProps(player, row.slot, {
-        bench: false,
-        stale: board.stale,
-        zone: context.zone,
-        pill: false,
-      })}
-      face={faceImageProps(String(starter.playerId), 236)}
-      teamLine={`${starter.proTeam} · ${starter.position}`}
-      points={forfeitText(starter.forfeitTenths)}
-      pointsLabel={note === null ? "points this week" : "counted this week"}
-      note={note}
-      days={starter.days.map((day) => starterDayCell(day, { today: board.week.today, unknown }))}
-      facts={starterFacts(starter)}
-    >
-      <StarterAction board={board} starter={starter} context={context} />
-    </StarterCard>
-  );
-}
-
-// The end of a row's card: Choose and what it costs, or what stands in its way.
-function StarterAction(props: { board: Found; starter: BoardStarter; context: Context }) {
-  const { board, starter } = props;
-  if (!canChoose(board, starter)) return <CardAction {...props} />;
-  return (
-    <>
-      <ChooseButton playerId={starter.playerId} />
-      <p className="starter-cost">{swapCost(starter)}</p>
-    </>
-  );
-}
-
-function ChooseButton({ playerId }: { playerId: number }) {
-  return (
-    <Button asChild variant="primary" next>
-      <a href={`/app/requests/new?injured=${playerId}`}>Choose a replacement</a>
-    </Button>
   );
 }
 

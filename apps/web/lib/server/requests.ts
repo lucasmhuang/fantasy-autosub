@@ -709,7 +709,7 @@ export async function loadConfirmation(input: ConfirmationAsk): Promise<Confirma
       readLeagueSettings(db),
       readTodaysGameStates(read),
     ]);
-    const board = buildTeamBoard(read, { requests, earlier }, true, gameStates);
+    const board = buildTeamBoard(read, { requests, earlier }, gameStates);
     return await confirmationFrom(read, board, earlier, settings, input);
   } catch (error) {
     if (!isDatabaseQueryError(error)) throw error;

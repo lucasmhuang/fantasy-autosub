@@ -191,7 +191,7 @@ describe("loadTeamBoard: game states", () => {
   webDbTest("asks for the game states once, of ESPN's today", async () => {
     const asked = scriptedWithGameStates(async () => []);
 
-    await loadTeamBoard({ teamId: 1, revealAll: true });
+    await loadTeamBoard({ teamId: 1 });
 
     expect(asked).toEqual([8]);
   });
@@ -201,7 +201,7 @@ describe("loadTeamBoard: game states", () => {
     async () => {
       scriptedWithGameStates(async () => [POR_AT_LAL, BKN_AT_BOS]);
 
-      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(starter(board, LILLARD).gameState).toEqual(POR_AT_LAL);
       expect(option(board, SHARPE).gameState).toEqual(BKN_AT_BOS);
@@ -215,10 +215,10 @@ describe("loadTeamBoard: game states", () => {
     "shows no game state when the read fails with %s, and nothing else changes",
     async (code, { webLog }) => {
       scriptedWithGameStates(async () => []);
-      const unread = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const unread = boardOf(await loadTeamBoard({ teamId: 1 }));
       scriptedWithGameStates(async () => Promise.reject(new EspnError(code, "invented refusal")));
 
-      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(gameStatesOn(board).filter(([, state]) => state !== null)).toEqual([]);
       expect({ ...board, readAt: "read time" }).toEqual({ ...unread, readAt: "read time" });
@@ -242,7 +242,7 @@ describe("loadTeamBoard: game states", () => {
       })
     );
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(asked).toEqual([]);
     expect(gameStatesOn(board).filter(([, state]) => state !== null)).toEqual([]);
@@ -253,7 +253,7 @@ describe("loadTeamBoard", () => {
   webDbTest("lists the team's OUT starter with his week and what a sub would forfeit", async () => {
     scripted("one-out-starter");
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(listedAs(board, "OUT")).toEqual([LILLARD]);
     expect(listedAs(board, "SUSPENSION")).toEqual([]);
@@ -266,7 +266,6 @@ describe("loadTeamBoard", () => {
       designation: "OUT",
       request: null,
     });
-    expect(lillard.weekToDate).toMatchObject({ fantasyPoints: expect.any(Number) });
     expect(lillard.forfeitTenths).toBeGreaterThanOrEqual(0);
     expect(board.readAt).toEqual(expect.any(String));
   });
@@ -274,10 +273,7 @@ describe("loadTeamBoard", () => {
   webDbTest("offers the bench, never IR, with Ready now first and each one's week", async () => {
     scripted("one-out-starter");
 
-    const { options } = starter(
-      boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })),
-      LILLARD
-    );
+    const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
     expect(options.map((option) => option.playerId).sort()).toEqual([...BENCH].sort());
     expect(options.some((option) => IR.includes(option.playerId))).toBe(false);
@@ -304,10 +300,7 @@ describe("loadTeamBoard", () => {
     async () => {
       scripted("one-out-starter", utilGuardForwardOnly);
 
-      const { options } = starter(
-        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-        LILLARD
-      );
+      const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
       expect(options.find((option) => option.playerId === EDEY)).toMatchObject({
         status: "ready_now",
@@ -328,10 +321,7 @@ describe("loadTeamBoard", () => {
   webDbTest("offers a one-move rearrangement as Ready now, naming its move", async () => {
     scripted("one-out-starter");
 
-    const { options } = starter(
-      boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-      LILLARD
-    );
+    const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
     expect(options.find((option) => option.playerId === EDEY)).toMatchObject({
       status: "ready_now",
@@ -358,10 +348,7 @@ describe("loadTeamBoard", () => {
           scenario: "one-out-starter",
         }).getTeamWeek(1);
         const read = change === undefined ? raw : change(raw);
-        const { options } = starter(
-          boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })),
-          LILLARD
-        );
+        const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
         for (const option of options) {
           const edit = planLineupEdit({
@@ -378,15 +365,12 @@ describe("loadTeamBoard", () => {
     }
   );
 
-  webDbTest("hides Not valid options until every bench player is asked for", async () => {
+  webDbTest("gives a bench player no lineup fits as Not valid, after the Ready ones", async () => {
     scripted("one-out-starter", withBenchPlayerUnplaceable(EDEY));
 
-    const hidden = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), LILLARD);
-    const shown = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), LILLARD);
+    const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
-    expect(hidden.options.some((option) => option.playerId === EDEY)).toBe(false);
-    expect(hidden.hiddenOptionCount).toBe(1);
-    expect(shown.options.at(-1)).toMatchObject({
+    expect(options.at(-1)).toMatchObject({
       playerId: EDEY,
       status: "not_valid",
       reason: "no_valid_lineup",
@@ -397,10 +381,7 @@ describe("loadTeamBoard", () => {
   webDbTest("warns, without refusing, about a replacement with no games left", async () => {
     scripted("one-out-starter", withoutGames(FEARS));
 
-    const { options } = starter(
-      boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-      LILLARD
-    );
+    const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
     expect(options.find((option) => option.playerId === FEARS)).toMatchObject({
       status: "ready_now",
@@ -411,10 +392,7 @@ describe("loadTeamBoard", () => {
   webDbTest("warns, without refusing, about a replacement who has scored this week", async () => {
     scripted("one-out-starter", withBenchLine(FEARS, 12.4));
 
-    const { options } = starter(
-      boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-      LILLARD
-    );
+    const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
     expect(options.find((option) => option.playerId === FEARS)).toMatchObject({
       status: "ready_now",
@@ -427,19 +405,21 @@ describe("loadTeamBoard", () => {
     webEspnFor(espn);
     const { lineup } = await espn.getTeamWeek(1);
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(listedAs(board, "OUT")).toEqual([]);
     expect(board.starters.map((each) => each.playerId)).toEqual(
       lineup.starters.flatMap(({ player }) => (player === null ? [] : [player.playerId]))
     );
-    for (const each of board.starters) expect(each.optionCounts.readyNow).toBeGreaterThan(0);
+    for (const { options } of board.starters) {
+      expect(options.some((each) => each.status === "ready_now")).toBe(true);
+    }
   });
 
   webDbTest("handles each of two OUT starters on its own", async () => {
     scripted("two-out-starters");
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(listedAs(board, "OUT")).toEqual([LILLARD, TATUM]);
     for (const id of [LILLARD, TATUM]) {
@@ -450,7 +430,7 @@ describe("loadTeamBoard", () => {
   webDbTest("lists a suspended starter apart, his options like any other's", async () => {
     scripted("suspended-starter");
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(listedAs(board, "SUSPENSION")).toEqual([LILLARD]);
     const lillard = starter(board, LILLARD);
@@ -467,17 +447,15 @@ describe("loadTeamBoard", () => {
       scripted("two-out-starters");
       const requestId = await insertInventedRequest(database.connection.db);
 
-      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+      const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(starter(board, LILLARD)).toMatchObject({
         request: { requestId, status: "needs_review", replacementName: "Jeremiah Fears" },
         options: [],
       });
-      expect(starter(board, TATUM).options.find((option) => option.playerId === FEARS)).toBe(
-        undefined
-      );
-      const tatumAll = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), TATUM);
-      expect(tatumAll.options.find((option) => option.playerId === FEARS)).toMatchObject({
+      expect(
+        starter(board, TATUM).options.find((option) => option.playerId === FEARS)
+      ).toMatchObject({
         status: "not_valid",
         reason: "taken",
         takenFor: "Damian Lillard",
@@ -492,7 +470,7 @@ describe("loadTeamBoard", () => {
         scripted("two-out-starters");
         await insertInventedRequest(database.connection.db, { status, reviewReason: null });
 
-        const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), TATUM);
+        const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1 })), TATUM);
 
         expect(tatum.options.find((option) => option.playerId === FEARS)).toMatchObject({
           status: "ready_now",
@@ -508,7 +486,7 @@ describe("loadTeamBoard", () => {
       scripted("one-out-starter");
       await insertInventedRequest(database.connection.db, { status, reviewReason: null });
 
-      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+      const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(starter(board, LILLARD).request).toBeNull();
       expect(starter(board, LILLARD).options.length).toBeGreaterThan(0);
@@ -518,7 +496,7 @@ describe("loadTeamBoard", () => {
   webDbTest("says ESPN isn't connected yet in none mode", async () => {
     webEspnFor(createEspnReadClient({ mode: "none" }));
 
-    expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+    expect(await loadTeamBoard({ teamId: 1 })).toEqual({
       status: "not_connected",
     });
   });
@@ -526,7 +504,7 @@ describe("loadTeamBoard", () => {
   webDbTest("says the app can't reach ESPN when ESPN refuses its credentials", async () => {
     scripted("credentials-rejected");
 
-    expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+    expect(await loadTeamBoard({ teamId: 1 })).toEqual({
       status: "credentials_rejected",
     });
   });
@@ -534,7 +512,7 @@ describe("loadTeamBoard", () => {
   webDbTest("says InjurySub's own service is down when the worker doesn't answer", async () => {
     refusingWith("worker_unreachable");
 
-    expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+    expect(await loadTeamBoard({ teamId: 1 })).toEqual({
       status: "worker_down",
     });
   });
@@ -542,7 +520,7 @@ describe("loadTeamBoard", () => {
   webDbTest("offers nothing once the season's last week has concluded", async () => {
     scripted("week-concluded");
 
-    expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+    expect(await loadTeamBoard({ teamId: 1 })).toEqual({
       status: "season_over",
     });
   });
@@ -631,7 +609,7 @@ describe("loadTeamBoard: the matchup and the week", () => {
           )
         );
 
-        const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+        const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
         expect(board.week).toMatchObject({
           matchupPeriodId: 2,
@@ -657,7 +635,7 @@ describe("loadTeamBoard: the matchup and the week", () => {
     async () => {
       const daysWithout = async (change: ReadChange) => {
         scripted("one-out-starter", change);
-        const { week } = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+        const { week } = boardOf(await loadTeamBoard({ teamId: 1 }));
         return week.days.filter((day) => !day.games).map((day) => day.scoringPeriodId);
       };
 
@@ -685,10 +663,7 @@ describe("loadTeamBoard: the matchup and the week", () => {
       });
       scripted("one-out-starter");
 
-      const { options } = starter(
-        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-        LILLARD
-      );
+      const { options } = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
       expect(options.find((option) => option.playerId === LARSSON)).toMatchObject({
         status: "ready_now",
@@ -701,7 +676,7 @@ describe("loadTeamBoard: the matchup and the week", () => {
     async () => {
       scripted("one-out-starter", withMatchup({ score: 10 }, { score: 12 }));
 
-      const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+      const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(board.matchup?.mine).toEqual({
         teamId: 1,
@@ -724,7 +699,7 @@ describe("loadTeamBoard: the matchup and the week", () => {
       both(withWeek({ matchupPeriodId: 19 }), withMatchup({ score: 50 }, null))
     );
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(board.week.playoffs).toBe(true);
     expect(board.matchup?.opponent).toBeNull();
@@ -738,17 +713,13 @@ describe("loadTeamBoard: the matchup and the week", () => {
         "one-out-starter",
         withWeek({ todayScoringPeriodId: 13 }, { lastDayLatestTipAt: hoursAgo(5) })
       );
-      expect(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })).week.afterLastGame).toBe(
-        true
-      );
+      expect(boardOf(await loadTeamBoard({ teamId: 1 })).week.afterLastGame).toBe(true);
 
       scripted(
         "one-out-starter",
         withWeek({ todayScoringPeriodId: 13 }, { lastDayLatestTipAt: hoursAgo(1) })
       );
-      expect(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })).week.afterLastGame).toBe(
-        false
-      );
+      expect(boardOf(await loadTeamBoard({ teamId: 1 })).week.afterLastGame).toBe(false);
     }
   );
 });
@@ -763,7 +734,7 @@ describe("loadTeamBoard: the roster", () => {
       }).getTeamWeek(1);
       scriptedWithGameStates(async () => [BKN_AT_BOS], withLines(EDEY, { 7: 12.5 }, false));
 
-      const { roster } = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+      const { roster } = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       expect(roster.starters.map((row) => row.slot)).toEqual(
         read.lineup.starters.map((slot) => slot.slot)
@@ -797,11 +768,11 @@ describe("loadTeamBoard: the roster", () => {
     async () => {
       const games = async () => [{ ...POR_AT_LAL, phase: "live" as const, period: 1 }, BKN_AT_BOS];
       scriptedWithGameStates(games, both(withLines(LILLARD, { 7: 30.5, 8: 12 })));
-      const playing = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const playing = boardOf(await loadTeamBoard({ teamId: 1 }));
       scriptedWithGameStates(async () => [{ ...POR_AT_LAL, phase: "final" }]);
-      const satOut = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const satOut = boardOf(await loadTeamBoard({ teamId: 1 }));
       scripted("one-out-starter");
-      const before = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      const before = boardOf(await loadTeamBoard({ teamId: 1 }));
 
       const left = starter(before, LILLARD).gamesLeft;
       expect(starter(before, LILLARD).gamesPlayed).toBe(0);
@@ -829,7 +800,7 @@ describe("loadTeamBoard: the roster", () => {
       });
       scripted("one-out-starter", both(withLine(TATUM, 7, 40.4, true), unrated));
 
-      const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), TATUM);
+      const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1 })), TATUM);
 
       const average = tatum.seasonAveragePoints ?? 0;
       const keeping = 40.4 + tatum.gamesLeft * average;
@@ -847,7 +818,7 @@ describe("loadTeamBoard: the roster", () => {
     async () => {
       const liveBoard = async (change?: ReadChange) => {
         scriptedWithGameStates(async () => [{ ...BKN_AT_BOS, period: 2 }], change);
-        return boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+        return boardOf(await loadTeamBoard({ teamId: 1 }));
       };
       const noLine = option(await liveBoard(), SHARPE);
       const withLineToday = option(await liveBoard(withLine(SHARPE, 8, 12, false)), SHARPE);
@@ -875,7 +846,7 @@ describe("loadTeamBoard: the roster", () => {
     });
     scripted("one-out-starter", isOut);
 
-    const sharpe = option(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), SHARPE);
+    const sharpe = option(boardOf(await loadTeamBoard({ teamId: 1 })), SHARPE);
 
     expect(sharpe.gamesLeft).toBeGreaterThan(0);
     expect(sharpe).toMatchObject({ designation: "OUT", projected: 0 });
@@ -887,7 +858,7 @@ describe("loadTeamBoard: the roster", () => {
       withLine(TATUM, 8, 12.4, true)
     );
 
-    const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), TATUM);
+    const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1 })), TATUM);
 
     const soFar = (tatum.forfeitTenths ?? 0) / 10;
     const average = tatum.seasonAveragePoints ?? 0;
@@ -900,7 +871,7 @@ describe("loadTeamBoard: the roster", () => {
     scripted("one-out-starter", counted);
 
     const { days, forfeitTenths, weekPoints } = starter(
-      boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
+      boardOf(await loadTeamBoard({ teamId: 1 })),
       LILLARD
     );
 
@@ -923,22 +894,17 @@ describe("loadTeamBoard: the roster", () => {
   });
 
   webDbTest(
-    "gives an OUT starter's points by day while he started, and his options counted each way",
+    "gives an OUT starter's points by day while he started, and every bench player as an option",
     async () => {
       scripted("one-out-starter", both(withLines(LILLARD, { 7: 30.5, 8: 12 })));
 
-      const lillard = starter(
-        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-        LILLARD
-      );
+      const lillard = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
       expect(lillard.startingDays).toEqual([
         { scoringPeriodId: 7, date: "2026-10-26", points: 30.5 },
         { scoringPeriodId: 8, date: "2026-10-27", points: 12 },
       ]);
-      const { readyNow, notValid } = lillard.optionCounts;
-      expect(readyNow + notValid).toBe(BENCH.length);
-      expect(readyNow).toBe(lillard.options.filter((each) => each.status === "ready_now").length);
+      expect(lillard.options).toHaveLength(BENCH.length);
     }
   );
 
@@ -952,10 +918,7 @@ describe("loadTeamBoard: the roster", () => {
         filedAt,
       });
 
-      const lillard = starter(
-        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })),
-        LILLARD
-      );
+      const lillard = starter(boardOf(await loadTeamBoard({ teamId: 1 })), LILLARD);
 
       expect(lillard.request).toMatchObject({
         replacementName: "Jeremiah Fears",
@@ -970,10 +933,10 @@ describe("loadTeamBoard: the roster", () => {
 describe("loadTeamBoard: when it can't read everything", () => {
   webDbTest("shows the last read, marked stale, when ESPN can't be reached", async () => {
     scriptedWithGameStates(async () => [BKN_AT_BOS]);
-    const fresh = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const fresh = boardOf(await loadTeamBoard({ teamId: 1 }));
     refusingWith("espn_unavailable");
 
-    const stale = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const stale = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(stale.stale).toBe(true);
     expect(stale.readAt).toBe(fresh.readAt);
@@ -985,7 +948,7 @@ describe("loadTeamBoard: when it can't read everything", () => {
     forgetLastReads();
     refusingWith("espn_unavailable");
 
-    expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+    expect(await loadTeamBoard({ teamId: 1 })).toEqual({
       status: "unavailable",
     });
   });
@@ -998,7 +961,7 @@ describe("loadTeamBoard: when it can't read everything", () => {
         `postgres://postgres:postgres@${process.env.PGHOST}:1/injurysub`
       );
 
-      expect(await loadTeamBoard({ teamId: 1, revealAll: false })).toEqual({
+      expect(await loadTeamBoard({ teamId: 1 })).toEqual({
         status: "database_down",
       });
       expect(webLog.events()).toContainEqual(
@@ -1018,7 +981,7 @@ describe("loadTeamBoard: before games and how Ready options go", () => {
       })),
     }));
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: false }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(board.week.beforeFirstGame).toBe(true);
   });
@@ -1040,8 +1003,7 @@ describe("loadTeamBoard: before games and how Ready options go", () => {
           shownUpdatedAt: (await readLeagueSettings(db)).updatedAt,
         });
       };
-      const routeNow = async () =>
-        boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })).readyRoute;
+      const routeNow = async () => boardOf(await loadTeamBoard({ teamId: 1 })).readyRoute;
       scripted("one-out-starter");
 
       await save("auto", [1]);
@@ -1068,7 +1030,7 @@ describe("loadTeamBoard: what an option card shows", () => {
     }).getTeamWeek(1);
     scripted("one-out-starter", withLines(FEARS, { 7: 8.5 }, false));
 
-    const fears = option(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), FEARS);
+    const fears = option(boardOf(await loadTeamBoard({ teamId: 1 })), FEARS);
     const outlook = read.players.find((each) => each.playerId === FEARS);
 
     expect(fears.weekPoints).toBe(8.5);
@@ -1083,7 +1045,7 @@ describe("loadTeamBoard: an option's game today", () => {
   webDbTest("gives an option today's game when his team plays today, else none", async () => {
     scriptedWithGameStates(async () => [BKN_AT_BOS]);
 
-    const board = boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+    const board = boardOf(await loadTeamBoard({ teamId: 1 }));
 
     expect(option(board, SHARPE).todaysGame?.scoringPeriodId).toBe(8);
     expect(option(board, EDEY).todaysGame).toBeNull();

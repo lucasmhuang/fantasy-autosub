@@ -106,8 +106,6 @@ export type StarterDay = {
 // A day he started and played, by ESPN's day and its calendar date, with his points that day.
 export type StartingDay = { scoringPeriodId: number; date: string | null; points: number };
 
-export type OptionCounts = { readyNow: number; notValid: number };
-
 export type BoardStarter = {
   playerId: number;
   name: string;
@@ -117,7 +115,6 @@ export type BoardStarter = {
   slot: string;
   designation: PlayerDesignation["status"];
   // His lines this matchup week, today's live one included, whatever his slot.
-  weekToDate: DayLine;
   // What a substitution would cost him: what he counted for this week, today's points included
   // (behaviors D1, OQ26); null while an earlier swap leaves it unknown.
   forfeitTenths: number | null;
@@ -135,9 +132,6 @@ export type BoardStarter = {
   startingDays: StartingDay[];
   request: BoardRequest | null;
   options: BoardOption[];
-  hiddenOptionCount: number;
-  // Every option, shown or hidden, by how it would go.
-  optionCounts: OptionCounts;
 };
 
 // A side's ESPN total for the complete days, with its points today beside it (live, or null when
@@ -242,15 +236,6 @@ export type TeamBoard =
 const BASE_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const DAY_MS = 86_400_000;
 const STATUS_ORDER: Record<OptionStatus, number> = { ready_now: 0, not_valid: 1 };
-const NO_LINE: DayLine = {
-  fantasyPoints: 0,
-  points: 0,
-  rebounds: 0,
-  assists: 0,
-  steals: 0,
-  blocks: 0,
-  turnovers: 0,
-};
 
 // The team's requests this matchup: those that hold their starters, and those whose adjustments
 // count, oldest first.
@@ -281,10 +266,7 @@ export function forgetLastReads(): void {
 
 // A team's board as of ESPN's state now (OQ5: the read time is shown; Confirm re-checks): each
 // starter with his week and his options, or his request while one holds him (D14).
-export async function loadTeamBoard(input: {
-  teamId: number;
-  revealAll: boolean;
-}): Promise<TeamBoard> {
+export async function loadTeamBoard(input: { teamId: number }): Promise<TeamBoard> {
   const found = await boardRead(input.teamId);
   if ("status" in found) return found;
   const { read, stale } = found;
@@ -305,7 +287,7 @@ export async function loadTeamBoard(input: {
       listTeamNames(db),
     ]);
     const board = withStoredNames(
-      buildTeamBoard(read, { requests, earlier }, input.revealAll, gameStates),
+      buildTeamBoard(read, { requests, earlier }, gameStates),
       new Map(storedNames.map((team) => [team.teamId, team.name]))
     );
     return { ...board, stale, readyRoute: readyRouteFor(board, settings) };
@@ -413,10 +395,9 @@ export async function readTodaysGameStates(
 export function buildTeamBoard(
   read: TeamWeekRead,
   swaps: TeamSwaps,
-  revealAll: boolean,
   gameStates: ReadonlyMap<number, GameState> = new Map()
 ): FoundBoard {
-  return boardFrom(contextOf(read, swaps, gameStates), revealAll);
+  return boardFrom(contextOf(read, swaps, gameStates));
 }
 
 function espnFailureStatus(code: EspnErrorCode): EspnUnavailable["status"] {
@@ -459,7 +440,7 @@ function espnDayDates(read: TeamWeekRead): ReadonlyMap<number, string> {
   );
 }
 
-function boardFrom(context: BoardContext, revealAll: boolean): FoundBoard {
+function boardFrom(context: BoardContext): FoundBoard {
   const { read } = context;
   return {
     status: "board",
@@ -471,7 +452,7 @@ function boardFrom(context: BoardContext, revealAll: boolean): FoundBoard {
     matchup: matchupOf(read),
     roster: rosterOf(context),
     starters: read.lineup.starters.flatMap(({ slot, player }) =>
-      player === null ? [] : [starterOf(context, slot, player, revealAll)]
+      player === null ? [] : [starterOf(context, slot, player)]
     ),
   };
 }
@@ -594,12 +575,7 @@ function projectedGames(context: BoardContext, outlook: PlayerOutlook | undefine
   return later.length + liveGameShare(state.period);
 }
 
-function starterOf(
-  context: BoardContext,
-  slot: string,
-  player: LineupPlayer,
-  revealAll: boolean
-): BoardStarter {
+function starterOf(context: BoardContext, slot: string, player: LineupPlayer): BoardStarter {
   const { playerId } = player;
   const request = context.requestsByInjured.get(playerId) ?? null;
   const outlook = context.outlooks.get(playerId);
@@ -612,14 +588,12 @@ function starterOf(
     designation: player.designation.status,
   });
   const options = request === null ? optionsFor(context, player) : [];
-  const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
   const lines = linesOf(context.read, playerId);
   return {
     ...describePlayer(context, player),
     ...gamesOf(context, outlook),
     slot,
     designation: player.designation.status,
-    weekToDate: lines.reduce(addLines, NO_LINE),
     forfeitTenths,
     keeping,
     days: starterDays(context, playerId, toCome),
@@ -629,9 +603,7 @@ function starterOf(
     seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
     startingDays: startingDaysOf(context, playerId),
     request: request === null ? null : requestOf(request),
-    options: shown,
-    hiddenOptionCount: options.length - shown.length,
-    optionCounts: countsOf(options),
+    options,
   };
 }
 
@@ -679,11 +651,6 @@ function startingDaysOf(context: BoardContext, playerId: number): StartingDay[] 
         : []
     )
   );
-}
-
-function countsOf(options: readonly BoardOption[]): OptionCounts {
-  const count = (status: OptionStatus) => options.filter((each) => each.status === status).length;
-  return { readyNow: count("ready_now"), notValid: count("not_valid") };
 }
 
 function requestOf(request: SubRequestRecord): BoardRequest {
@@ -829,16 +796,4 @@ function linesOf(read: TeamWeekRead, playerId: number): DayLine[] {
   return read.days.flatMap((day) =>
     day.players.flatMap((each) => (each.playerId === playerId && each.line ? [each.line] : []))
   );
-}
-
-function addLines(sum: DayLine, line: DayLine): DayLine {
-  return {
-    fantasyPoints: sum.fantasyPoints + line.fantasyPoints,
-    points: sum.points + line.points,
-    rebounds: sum.rebounds + line.rebounds,
-    assists: sum.assists + line.assists,
-    steals: sum.steals + line.steals,
-    blocks: sum.blocks + line.blocks,
-    turnovers: sum.turnovers + line.turnovers,
-  };
 }

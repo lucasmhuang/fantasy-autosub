@@ -48,16 +48,6 @@ describe("the motion spec's small motions", () => {
     expect(keptWhenReduced(rule)).toBe(false);
   });
 
-  it("a starter's row grows into his card and shrinks back, and swaps at once when reduced", () => {
-    for (const part of [".starter-fold", ".starter::details-content"]) {
-      const { rule, value } = motionOf(part, "transition");
-      expect(value).toContain("grid-template-rows var(--dur-light)");
-      // Kept until it has folded, or it would vanish at the first frame of closing.
-      expect(value).toContain("visibility var(--dur-light)");
-      expect(keptWhenReduced(rule)).toBe(false);
-    }
-  });
-
   it("IF-MOTION-17: a field's error fades in over 200 ms, and appears at once when reduced", () => {
     const { rule, value } = motionOf(".field-error", "animation");
     expect(value).toContain("var(--dur-status)");
