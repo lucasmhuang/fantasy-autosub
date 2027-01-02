@@ -63,34 +63,44 @@ export function StarterCard(props: StarterCardProps) {
   return (
     <details className="starter">
       <summary>
-        <BoardRow {...row} opens />
-        <StarterArt {...props} />
-      </summary>
-      <div className="starter-body">
-        <div className="starter-week" role="group" aria-label="His week by day">
-          {days.map((each, index) => (
-            <div
-              key={`${each.day}-${index}`}
-              className={cn(DAY_CLASSES[each.kind], each.today && "is-today")}
-              aria-current={each.today ? "date" : undefined}
-            >
-              <span>{each.day}</span>
-              <b>{each.text}</b>
-            </div>
-          ))}
+        <div className="starter-fold is-row">
+          <div className="starter-inner">
+            <BoardRow {...row} opens />
+          </div>
         </div>
-        {note && <p className="starter-note">{note}</p>}
-        <dl className="starter-facts">
-          {facts.map(({ label, value, unit }) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>
-                <b>{value}</b> {unit}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {children}
+        <div className="starter-fold is-art">
+          <div className="starter-inner">
+            <StarterArt {...props} />
+          </div>
+        </div>
+      </summary>
+      <div className="starter-inner">
+        <div className="starter-body">
+          <div className="starter-week" role="group" aria-label="His week by day">
+            {days.map((each, index) => (
+              <div
+                key={`${each.day}-${index}`}
+                className={cn(DAY_CLASSES[each.kind], each.today && "is-today")}
+                aria-current={each.today ? "date" : undefined}
+              >
+                <span>{each.day}</span>
+                <b>{each.text}</b>
+              </div>
+            ))}
+          </div>
+          {note && <p className="starter-note">{note}</p>}
+          <dl className="starter-facts">
+            {facts.map(({ label, value, unit }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <b>{value}</b> {unit}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {children}
+        </div>
       </div>
     </details>
   );

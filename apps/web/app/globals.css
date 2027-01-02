@@ -320,9 +320,38 @@
   .starter[open] > summary {
     border-radius: var(--radius-18) var(--radius-18) 0 0;
   }
-  .starter[open] > summary .row,
-  .starter:not([open]) > summary .starter-art {
-    display: none;
+  /* Each is a fold, a one-row grid: 0fr shuts it and 1fr opens it to its content's height, which
+     Safari can animate where it can't animate a height of auto. So is the card's body. Shut, it's
+     hidden from screen readers and the keyboard too. */
+  .starter-fold,
+  .starter::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    /* Clipped here, not at the row inside, which is shorter than its grid while it moves. */
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .starter-fold {
+    opacity: 0;
+  }
+  /* Safari applies the browser's own hiding at the first frame of closing, so visibility hides the
+     body instead. */
+  .starter::details-content {
+    content-visibility: visible;
+  }
+  /* Around what folds, whose own height or padding would hold the fold open. */
+  .starter-inner {
+    min-height: 0;
+  }
+  .starter:not([open]) > summary .is-row,
+  .starter[open] > summary .is-art {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+  }
+  .starter[open]::details-content {
+    grid-template-rows: 1fr;
+    visibility: visible;
   }
   .starter-art {
     position: relative;
@@ -863,6 +892,18 @@
     .tracker .fill,
     .step-dot {
       transition: none;
+    }
+    /* A starter's row grows into his card, and shrinks back. */
+    .starter-fold {
+      transition:
+        grid-template-rows var(--dur-light) var(--ease-out),
+        opacity var(--dur-status) linear,
+        visibility var(--dur-light);
+    }
+    .starter::details-content {
+      transition:
+        grid-template-rows var(--dur-light) var(--ease-out),
+        visibility var(--dur-light);
     }
   }
 }
