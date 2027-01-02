@@ -3,11 +3,12 @@ import {
   formatTenths,
   REASON_PILLS,
   type ReviewReason,
+  shortNames,
   slotLabel,
+  surname,
 } from "@injurysub/domain";
 import type { TeamBoard } from "../../lib/server/board";
 import type { NamedMove, ProvingWrite } from "../../lib/server/proving";
-import { surname } from "../board/option-copy";
 
 // Why there's no team 1 board to pick a proving swap from.
 export const NO_BOARD_TEXT: Record<Exclude<TeamBoard["status"], "board">, string> = {
@@ -143,7 +144,8 @@ export function startTitle(finished: number): string {
 
 // FM-PROVING-1: the moves to make on ESPN by hand to put your team back.
 export function restoreMovesText(moves: NamedMove[]): string {
-  const each = moves.map((move) => `${surname(move.name)} to ${slotLabel(move.toSlot)}`);
+  const short = shortNames(moves.map((move) => move.name));
+  const each = moves.map((move) => `${short(move.name)} to ${slotLabel(move.toSlot)}`);
   const list =
     each.length <= 1 ? each.join("") : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`;
   return `On ESPN, move ${list}.`;

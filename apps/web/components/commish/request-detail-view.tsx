@@ -1,4 +1,11 @@
-import { formatRecentMoment, requestAmountTenths, slotLabel, teamName } from "@injurysub/domain";
+import {
+  formatRecentMoment,
+  requestAmountTenths,
+  slotLabel,
+  surname,
+  swapName,
+  teamName,
+} from "@injurysub/domain";
 import {
   AdjustmentPanel,
   Button,
@@ -19,7 +26,6 @@ import { faceImageProps } from "../../lib/server/images";
 import type { Queue } from "../../lib/server/queue";
 import { commissionerWord, signedPoints } from "../board/board-copy";
 import { addUpTo, adjustmentKind } from "../board/confirm-copy";
-import { surname, swapName } from "../board/option-copy";
 import { AddressStatusNotice } from "../board/status-notice";
 import { dayLabel } from "./by-hand-copy";
 import { AutomationStrip } from "./commish-title";

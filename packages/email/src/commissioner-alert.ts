@@ -7,9 +7,10 @@ import {
   REASON_PILLS,
   type ReviewReason,
   slotLabel,
+  surname,
   teamName,
 } from "@injurysub/domain";
-import { type EmailFact, type EmailRecord, emailAmount, surname } from "./record";
+import { type EmailFact, type EmailRecord, emailAmount } from "./record";
 
 // The amount an alert shows, and which amount it is (Revision 6 K): the filing's projection, the
 // amount the worker computed (a held or refused adjustment), or the settled final or override.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EmailRecord, emailAmount, surname, textPartOf } from "./record";
+import { type EmailRecord, emailAmount, textPartOf } from "./record";
 
 const ALERT: EmailRecord = {
   kind: "alert",
@@ -56,13 +56,5 @@ describe("emailAmount", () => {
     expect(emailAmount(-310)).toBe("−31.0");
     expect(emailAmount(51)).toBe("+5.1");
     expect(emailAmount(0)).toBe("0.0");
-  });
-});
-
-describe("surname", () => {
-  it("keeps every word after the first, and a one-word name whole", () => {
-    expect(surname("Keegan Murray")).toBe("Murray");
-    expect(surname("Jaren Jackson Jr.")).toBe("Jackson Jr.");
-    expect(surname("Nenê")).toBe("Nenê");
   });
 });

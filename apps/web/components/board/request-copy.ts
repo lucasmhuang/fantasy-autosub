@@ -4,12 +4,13 @@ import {
   managerReasonSentence,
   type RequestEventType,
   type SubRequestStatus,
+  shortNames,
+  surname,
 } from "@injurysub/domain";
 import type { StatusTone, TrackerStep } from "@injurysub/ui";
 import { renderRequestStatus } from "../../app/(app)/app/status-messages";
 import type { RequestView, SentEditMove, TrackerTimes } from "../../lib/server/request-view";
 import { requestPill } from "./board-copy";
-import { surname } from "./option-copy";
 
 type Found = Extract<RequestView, { status: "found" }>;
 type Reading = { zone: string; now: Date; commissioner: string };
@@ -176,8 +177,9 @@ function settled(view: Found, reading: Reading, going: string): StatusPanelWords
 
 // "Markkanen moved to UTIL and Adebayo to F".
 function movedWords(moves: SentEditMove[], verb: string): string {
+  const short = shortNames(moves.map(({ name }) => name));
   const words = moves.map(
-    ({ name, toSlot }, index) => `${surname(name)} ${index === 0 ? verb : "to"} ${toSlot}`
+    ({ name, toSlot }, index) => `${short(name)} ${index === 0 ? verb : "to"} ${toSlot}`
   );
   return [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ");
 }

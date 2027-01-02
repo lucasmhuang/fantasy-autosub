@@ -4,10 +4,10 @@ import {
   formatRecentMoment,
   type MisuseAlertKind,
   misuseAlertTitle,
+  shortNames,
   slotLabel,
 } from "@injurysub/domain";
 import type { TeamMove, WatchState } from "../../lib/server/commish-alerts";
-import { surname } from "../board/option-copy";
 
 type Reading = { zone: string; now: Date };
 
@@ -65,9 +65,10 @@ export function moveLine(move: TeamMove): string {
   const lineup = move.items.every((item) => item.fromSlot !== null && item.toSlot !== null);
   if (lineup && move.items.length > 0) {
     const by = move.byLeagueManager ? " by the league manager" : "";
+    const short = shortNames(move.items.map((item) => item.player));
     const moves = move.items.map(
       (item) =>
-        `${surname(item.player)} ${slotLabel(item.fromSlot ?? "")} → ${slotLabel(item.toSlot ?? "")}`
+        `${short(item.player)} ${slotLabel(item.fromSlot ?? "")} → ${slotLabel(item.toSlot ?? "")}`
     );
     return `Lineup${by}: ${moves.join(", ")}`;
   }

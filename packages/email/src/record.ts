@@ -40,9 +40,3 @@ export function textPartOf(record: EmailRecord): string {
 export function emailAmount(tenths: number): string {
   return formatTenths(tenths, { signed: true }).replace("-", "−");
 }
-
-// "Keegan Murray" → "Murray"; a one-word name stays whole (the board's rule, `option-copy.ts`).
-export function surname(name: string): string {
-  const [, ...rest] = name.trim().split(/\s+/);
-  return rest.length === 0 ? name : rest.join(" ");
-}

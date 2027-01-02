@@ -1,6 +1,5 @@
-import { espnDayLabel, formatMoment } from "@injurysub/domain";
+import { espnDayLabel, formatMoment, surname } from "@injurysub/domain";
 import type { FilingFieldError } from "../../lib/filing-fields";
-import { surname } from "../board/option-copy";
 
 // What the filing form's words are about: whose request, for which team, in which week, read in
 // which zone.

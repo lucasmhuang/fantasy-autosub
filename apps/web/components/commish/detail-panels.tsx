@@ -1,11 +1,10 @@
-import { formatRecentMoment, slotLabel, teamName } from "@injurysub/domain";
+import { formatRecentMoment, slotLabel, surname, teamName } from "@injurysub/domain";
 import { LineupChanges, ManualSteps, Note, Notice } from "@injurysub/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { RequestDetailView } from "../../lib/server/commish";
 import { faceImageProps } from "../../lib/server/images";
 import { commissionerWord } from "../board/board-copy";
-import { surname } from "../board/option-copy";
 import { FreshTime } from "../shell/fresh-time";
 import { byHandWords, reverseWords } from "./by-hand-copy";
 import { CopyButton } from "./copy-button";

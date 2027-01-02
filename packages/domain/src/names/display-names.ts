@@ -21,3 +21,26 @@ export function teamWithManager(team: string, managerName: string | null): strin
   const manager = firstName(managerName);
   return manager === null ? team : `${team} · ${manager}`;
 }
+
+// "Keegan Murray" → "Murray"; a one-word name stays whole.
+export function surname(name: string): string {
+  const [, ...rest] = name.trim().split(/\s+/);
+  return rest.length === 0 ? name : rest.join(" ");
+}
+
+export type ShortName = (name: string) => string;
+
+// Names as short as tells these players apart: the surname, or the whole name for one who shares
+// his with another of them.
+export function shortNames(names: readonly string[]): ShortName {
+  return (name) =>
+    names.some((other) => other !== name && surname(other) === surname(name))
+      ? name
+      : surname(name);
+}
+
+// A swap by its two players: "Murray in for Tatum".
+export function swapName(swap: { injuredName: string; replacementName: string }): string {
+  const short = shortNames([swap.injuredName, swap.replacementName]);
+  return `${short(swap.replacementName)} in for ${short(swap.injuredName)}`;
+}

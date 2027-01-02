@@ -5,13 +5,14 @@ import {
   REASON_PILLS,
   type RequestEventType,
   requestAmountTenths,
+  shortNames,
+  swapName,
   teamName,
 } from "@injurysub/domain";
 import type { StatusTone } from "@injurysub/ui";
 import type { RequestDetailView } from "../../lib/server/commish";
 import { selfApprovalOf } from "../../lib/server/request-view";
 import { commissionerWord, signedPoints } from "../board/board-copy";
-import { surname } from "../board/option-copy";
 import { recordText } from "../board/request-copy";
 import { reasonSentence } from "./queue-copy";
 
@@ -230,9 +231,10 @@ function doneSentence(view: Found): string {
   const amount = requestAmountTenths(request);
   const landing = view.moves?.at(-1)?.toSlot ?? request.injuredSlot;
   const moved = view.moves?.slice(1, -1) ?? [];
+  const short = shortNames([request.replacementName, ...moved.map((move) => move.name)]);
   const swap = [
-    `${surname(request.replacementName)} at ${landing}`,
-    ...moved.map((move) => `${surname(move.name)} at ${move.toSlot}`),
+    `${short(request.replacementName)} at ${landing}`,
+    ...moved.map((move) => `${short(move.name)} at ${move.toSlot}`),
   ].join(", ");
   if (amount === null || amount === 0) return `${swap}; no adjustment.`;
   return `${swap}; ${signedPoints(amount)} on ${teamOf(view)}, week ${request.matchupPeriodId}.`;
@@ -294,7 +296,7 @@ const SNAPSHOT_WORDS: Record<string, string> = {
 
 // The whole record, open (FS-DETAIL-19, -20): each event and each ESPN snapshot, in time order.
 export function detailRecord(view: Found, reading: Reading): { time: string; text: string }[] {
-  const title = `${surname(view.request.replacementName)} in for ${surname(view.request.injuredName)}`;
+  const title = swapName(view.request);
   const events = view.events.map((event, index) => ({
     at: event.createdAt,
     rank: index * 2,

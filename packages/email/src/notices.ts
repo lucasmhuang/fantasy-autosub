@@ -3,11 +3,12 @@ import {
   type MisuseAlertKind,
   misuseAlertTitle,
   PACIFIC,
+  shortNames,
   slotLabel,
+  surname,
   teamName,
 } from "@injurysub/domain";
 import type { EmailFact, EmailRecord } from "./record";
-import { surname } from "./record";
 
 function pacificDate(at: Date): string {
   return formatMoment(at, PACIFIC, "date");
@@ -82,10 +83,9 @@ function misuseFactsOf(input: MisuseAlertEmailInput): EmailFact[] {
     value: input.espnAt === null ? `Seen ${pacificDate(input.foundAt)}` : pacificDate(input.espnAt),
   };
   if (input.kind === "lm_transaction" && input.moves.length > 0) {
+    const short = shortNames(input.moves.map((move) => move.name));
     const moves = input.moves
-      .map(
-        (move) => `${surname(move.name)} ${slotLabel(move.fromSlot)} → ${slotLabel(move.toSlot)}`
-      )
+      .map((move) => `${short(move.name)} ${slotLabel(move.fromSlot)} → ${slotLabel(move.toSlot)}`)
       .join(", ");
     return [{ label: "Change", value: moves }, onEspn];
   }

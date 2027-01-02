@@ -1,8 +1,14 @@
 import type { SubRequestRecord } from "@injurysub/db";
-import { espnDayLabel, formatRecentMoment, slotLabel } from "@injurysub/domain";
+import {
+  espnDayLabel,
+  formatRecentMoment,
+  shortNames,
+  slotLabel,
+  surname,
+  swapName,
+} from "@injurysub/domain";
 import type { ManualSteps, Reversal } from "../../lib/server/commish";
 import { pacificCalendarDate } from "../../lib/server/pacific-time";
-import { surname, swapName } from "../board/option-copy";
 
 type Reading = { zone: string; now: Date };
 type Request = Pick<
@@ -217,12 +223,13 @@ function lineupStep(
     return { title, text: `Done: on ESPN ${when(steps.lineupDoneAt, reading)}.`, done: true };
   }
   if (steps.lineupMoves.length === 0) return null;
+  const short = shortNames(steps.lineupMoves.map((move) => move.name));
   return {
     title,
     text: "In League Manager tools, edit the lineup for that day.",
     moves: steps.lineupMoves.map((move) => ({
       playerId: move.playerId,
-      text: `${surname(move.name)} ${slotLabel(move.fromSlot)} → ${slotLabel(move.toSlot)}`,
+      text: `${short(move.name)} ${slotLabel(move.fromSlot)} → ${slotLabel(move.toSlot)}`,
       out: move.playerId === request.injuredPlayerId,
     })),
   };

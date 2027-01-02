@@ -7,13 +7,14 @@ import {
   type ReviewReason,
   ruleMismatchWords,
   type SubRequestStatus,
+  surname,
+  swapName,
   teamName,
 } from "@injurysub/domain";
 import type { RuleMismatch } from "@injurysub/espn";
 import type { HealthCheck, RowStatus } from "@injurysub/ui";
 import type { QueueAlert, QueueHealth, QueueRequest, ReviewFacts } from "../../lib/server/queue";
 import { requestPill, signedPoints } from "../board/board-copy";
-import { surname } from "../board/option-copy";
 import { PAUSED_CAUSE } from "./alerts-copy";
 
 // ownTeamId: the commissioner's own team, whose manager reads "you".
@@ -57,7 +58,7 @@ export function requestRowWords(row: QueueRequest, reading: Reading): QueueRowWo
   const words = {
     team: teamOf(row.teamId, row.teamName),
     ...managerOf(row, reading),
-    swap: `${surname(row.replacement.name)} in for ${surname(row.injured.name)}`,
+    swap: swapName({ injuredName: row.injured.name, replacementName: row.replacement.name }),
     when: when(row.filedAt, reading),
     amount: amountText(row),
   };
