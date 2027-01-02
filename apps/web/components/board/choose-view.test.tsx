@@ -24,7 +24,8 @@ const option = (playerId: number, fields: Partial<BoardOption> = {}): BoardOptio
   upcomingGames: [],
   weekPoints: 0,
   seasonAveragePoints: 20,
-  value: { worth: null, gain: null },
+  designation: "ACTIVE",
+  projected: null,
   lineup: null,
   ...fields,
 });
@@ -102,15 +103,14 @@ describe("ChooseView", () => {
     expect(text).not.toContain("SUSP");
   });
 
-  it("says what keeping him is worth over options compared with it, and nothing it can't tell", () => {
-    const keeping = { total: 71, soFar: 8.2, gamesLeft: 2, seasonAverage: 31.4 };
-    const options = [option(1, { value: { worth: 83.4, gain: 12.4 } })];
+  it("says what keeping him projects to over his options, and nothing it can't tell", () => {
+    const options = [option(1, { projected: 83.4 })];
 
-    const text = render({ designation: "ACTIVE", keeping, options });
+    const text = render({ designation: "ACTIVE", keeping: 71, options });
 
-    expect(text).toContain("By season averages, keeping him is worth about 71");
-    expect(text).toContain("+12vs keeping");
-    expect(render()).not.toContain("keeping");
+    expect(text).toContain("Keeping him projects to 71");
+    expect(text).toContain("83projected");
+    expect(render()).not.toContain("Keeping him");
   });
 
   it("offers a suspended starter's options like any other's, saying he's suspended", () => {

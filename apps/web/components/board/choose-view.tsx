@@ -92,7 +92,6 @@ export function ChooseView(props: ChooseViewProps) {
               <OptionRowFor
                 key={option.playerId}
                 option={option}
-                bar={null}
                 injuredId={starter.playerId}
                 route={props.route}
                 commissioner={commissioner}

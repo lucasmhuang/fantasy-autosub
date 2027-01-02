@@ -834,15 +834,66 @@ describe("loadTeamBoard: the roster", () => {
       const average = tatum.seasonAveragePoints ?? 0;
       const keeping = 40.4 + tatum.gamesLeft * average;
       expect(average).toBeGreaterThan(0);
-      expect(tatum.keeping?.total).toBeCloseTo(keeping);
-      const worths = tatum.options.map(({ value }) => value.worth);
-      expect(worths.at(-1)).toBeNull();
-      const known = worths.slice(0, -1).map(Number);
+      expect(tatum.keeping).toBeCloseTo(keeping);
+      const projections = tatum.options.map(({ projected }) => projected);
+      expect(projections.at(-1)).toBeNull();
+      const known = projections.slice(0, -1).map(Number);
       expect(known).toEqual([...known].sort((a, b) => b - a));
-      const [best] = tatum.options;
-      expect(best?.value.gain).toBeCloseTo((best?.value.worth ?? 0) - keeping);
     }
   );
+
+  webDbTest(
+    "projects what's left of a live game, by its quarter, whether or not he has a line in it",
+    async () => {
+      const liveBoard = async (change?: ReadChange) => {
+        scriptedWithGameStates(async () => [{ ...BKN_AT_BOS, period: 2 }], change);
+        return boardOf(await loadTeamBoard({ teamId: 1, revealAll: true }));
+      };
+      const noLine = option(await liveBoard(), SHARPE);
+      const withLineToday = option(await liveBoard(withLine(SHARPE, 8, 12, false)), SHARPE);
+
+      const average = noLine.seasonAveragePoints ?? 0;
+      expect(average).toBeGreaterThan(0);
+      expect(withLineToday.gamesLeft).toBe(noLine.gamesLeft - 1);
+      const left = (withLineToday.gamesLeft + 0.625) * average;
+      expect(withLineToday.projected).toBeCloseTo(left);
+      expect(noLine.projected).toBeCloseTo(left);
+    }
+  );
+
+  webDbTest("projects nothing for a bench player who is OUT, and says he is", async () => {
+    const isOut: ReadChange = (read) => ({
+      ...read,
+      lineup: {
+        ...read.lineup,
+        bench: read.lineup.bench.map((slot) =>
+          slot.player?.playerId === SHARPE
+            ? { ...slot, player: { ...slot.player, designation: { status: "OUT" as const } } }
+            : slot
+        ),
+      },
+    });
+    scripted("one-out-starter", isOut);
+
+    const sharpe = option(boardOf(await loadTeamBoard({ teamId: 1, revealAll: true })), SHARPE);
+
+    expect(sharpe.gamesLeft).toBeGreaterThan(0);
+    expect(sharpe).toMatchObject({ designation: "OUT", projected: 0 });
+  });
+
+  webDbTest("adds the rest of a starter's live game to what keeping him projects to", async () => {
+    scriptedWithGameStates(
+      async () => [{ ...BKN_AT_BOS, period: 2 }],
+      withLine(TATUM, 8, 12.4, true)
+    );
+
+    const tatum = starter(boardOf(await loadTeamBoard({ teamId: 1, revealAll: false })), TATUM);
+
+    const soFar = (tatum.forfeitTenths ?? 0) / 10;
+    const average = tatum.seasonAveragePoints ?? 0;
+    expect(soFar).toBeGreaterThanOrEqual(12.4);
+    expect(tatum.keeping).toBeCloseTo(soFar + (tatum.gamesLeft + 0.625) * average);
+  });
 
   webDbTest("gives a starter's week by day: what counted, what didn't, what's left", async () => {
     const counted = withLine(LILLARD, 7, 20.5, false);

@@ -44,9 +44,9 @@ describe("the cards", () => {
         team="MIN"
         face={face}
         meta="MIN · C · avg 31.2"
-        bar={{ share: 0.9, keeping: 0.5 }}
         games="3 games left · Wed"
-        gain={{ text: "+12", better: true }}
+        alreadyScored="38.7 already scored won't count"
+        projected="34"
         href="/c"
         label="Naz Reid, ready now"
       />,

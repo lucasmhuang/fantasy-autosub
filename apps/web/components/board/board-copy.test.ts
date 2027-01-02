@@ -175,13 +175,12 @@ describe("a starter's card", () => {
   });
 
   it("says what the swap costs him, nothing and unknown included", () => {
-    const keeping = { total: 71, soFar: 8.2, gamesLeft: 2, seasonAverage: 31.4 };
-    expect(swapCost({ forfeitTenths: 82, keeping })).toBe(
-      "Swapping him forfeits 8.2. By season averages, keeping him is worth about 71."
+    expect(swapCost({ forfeitTenths: 82, keeping: 71 })).toBe(
+      "Swap forfeits 8.2 · keeping him projects to 71"
     );
-    const over = { ...keeping, total: 8.2, gamesLeft: 0 };
-    expect(swapCost({ forfeitTenths: 82, keeping: over })).toBe("Swapping him forfeits 8.2.");
-    expect(swapCost({ forfeitTenths: 0, keeping: null })).toBe("Swapping him forfeits nothing.");
+    // Nothing to come: keeping him is the same 8.2.
+    expect(swapCost({ forfeitTenths: 82, keeping: 8.2 })).toBe("Swap forfeits 8.2");
+    expect(swapCost({ forfeitTenths: 0, keeping: null })).toBe("Swap forfeits nothing");
     expect(swapCost({ forfeitTenths: null, keeping: null })).toBe(
       "An earlier swap leaves what he forfeits unknown."
     );

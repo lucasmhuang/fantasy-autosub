@@ -61,7 +61,8 @@ const option: BoardOption = {
   upcomingGames: [],
   weekPoints: 0,
   seasonAveragePoints: 13.9,
-  value: { worth: null, gain: null },
+  designation: "ACTIVE",
+  projected: null,
   lineup: null,
 };
 

@@ -53,7 +53,8 @@ const option = (fields: Partial<BoardOption> = {}): BoardOption => ({
   upcomingGames: [game({ opponent: "DAL" })],
   weekPoints: 0,
   seasonAveragePoints: 24.1,
-  value: { worth: null, gain: null },
+  designation: "ACTIVE",
+  projected: null,
   lineup: null,
   ...fields,
 });
@@ -223,13 +224,12 @@ describe("BoardView: one OUT starter", () => {
     expect(text(html)).toContain("Ready now · 1");
   });
 
-  it("says beside his options what their marks stand for: what keeping him is worth", () => {
-    const keeping = { total: 46.5, soFar: 46.5, gamesLeft: 0, seasonAverage: 38.5 };
-    const options = [option({ value: { worth: 72.3, gain: 25.8 } })];
-    const html = view({ board: found({ starters: [starter({ keeping, options })] }) });
+  it("says over his options what keeping him projects to", () => {
+    const options = [option({ projected: 72.3 })];
+    const html = view({ board: found({ starters: [starter({ keeping: 46.5, options })] }) });
 
-    expect(elementsWithClass(html, "worth-mark")).toHaveLength(1);
-    expect(text(html)).toContain("By season averages. Keeping him is worth the 46.5 he has.");
+    expect(text(html)).toContain("Keeping him projects to 47");
+    expect(text(html)).toContain("72projected");
   });
 
   it("shows his request instead of options, under the line that says so", () => {
@@ -291,7 +291,7 @@ describe("BoardView: a starter who isn't OUT", () => {
 
     expect(text(card.slice(0, card.indexOf("</summary>")))).toContain("12.5");
     expect(text(card)).toContain("12.5points this week");
-    expect(text(card)).toContain("Swapping him forfeits 12.5.");
+    expect(text(card)).toContain("Swap forfeits 12.5");
   });
 
   it("says on the card of a starter who came in this week that his bench points didn't count", () => {
@@ -322,7 +322,7 @@ describe("BoardView: a starter who isn't OUT", () => {
 
     expect(elementsWithClass(html, "starter")).toHaveLength(2);
     expect(hrefs(html)).not.toContain(chooseFor(111));
-    expect(text(html)).not.toContain("Swapping him forfeits");
+    expect(text(html)).not.toContain("Swap forfeits");
     expect(text(html)).not.toContain("Any starter can be swapped");
   });
 

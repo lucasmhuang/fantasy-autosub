@@ -496,10 +496,10 @@
     font-size: 13px;
     line-height: 1.45;
     text-align: center;
+    text-wrap: balance;
     color: var(--text-2);
   }
-  /* One bench player on Choose: his face, what he's worth, and what that is against keeping the
-     starter, marked on every row's bar. */
+  /* One bench player on Choose: his face, his games, and what he projects to. */
   .orow {
     display: grid;
     grid-template-columns: 62px minmax(0, 1fr) auto;
@@ -556,18 +556,14 @@
   .orow .live {
     background: var(--text-faint);
   }
-  .orow-gain {
+  .orow-projected {
     text-align: right;
   }
-  .orow-gain b {
+  .orow-projected b {
     font: 600 24px / 1 var(--font-display);
     font-variant-numeric: tabular-nums;
-    color: var(--text-meta);
   }
-  .orow-gain.is-better b {
-    color: var(--ok);
-  }
-  .orow-gain span {
+  .orow-projected span {
     display: block;
     margin-top: var(--space-4);
     font-size: 11px;
@@ -580,39 +576,16 @@
     gap: var(--space-6);
     padding-bottom: var(--space-12);
   }
-  .worth {
-    position: relative;
-    height: 5px;
-    margin: var(--space-8) 0 var(--space-6);
-    border-radius: 3px;
-    background: rgba(255, 255, 255, 0.08);
-  }
-  .worth-fill {
-    position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 3px;
-    background: var(--text-2);
-  }
-  .worth-mark {
-    position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 2px;
-    background: var(--wait);
-  }
-  /* What the mark on the bars is, beside the sentence that gives it. */
+  /* What keeping the starter projects to, over the options measured against it. */
   .keeping {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.45;
     color: var(--text-2);
   }
-  .worth-key {
-    display: inline-block;
-    width: 2px;
-    height: 11px;
-    margin-right: var(--space-6);
-    vertical-align: -1px;
-    background: var(--wait);
+  .keeping b {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
   }
   /* A starter who isn't OUT or suspended on Choose: his team's colour and no stamp. */
   .thumb.is-playing {
@@ -893,18 +866,6 @@
     .step-dot {
       transition: none;
     }
-    /* A starter's row grows into his card, and shrinks back. */
-    .starter-fold {
-      transition:
-        grid-template-rows var(--dur-light) var(--ease-out),
-        opacity var(--dur-status) linear,
-        visibility var(--dur-light);
-    }
-    .starter::details-content {
-      transition:
-        grid-template-rows var(--dur-light) var(--ease-out),
-        visibility var(--dur-light);
-    }
   }
 }
 
@@ -931,6 +892,18 @@
     }
     .field-error {
       animation: fade-in var(--dur-status) var(--ease-out);
+    }
+    /* A starter's row grows into his card, and shrinks back. */
+    .starter-fold {
+      transition:
+        grid-template-rows var(--dur-light) var(--ease-out),
+        opacity var(--dur-status) linear,
+        visibility var(--dur-light);
+    }
+    .starter::details-content {
+      transition:
+        grid-template-rows var(--dur-light) var(--ease-out),
+        visibility var(--dur-light);
     }
   }
   /* Reduced, a switch's thumb jumps; its colour still changes. */

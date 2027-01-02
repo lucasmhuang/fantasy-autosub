@@ -16,16 +16,15 @@ import {
   isAfterFinalGame,
   isMatchupWeekOver,
   isPlayoffPeriod,
-  type KeepingValue,
-  keepingValue,
+  keepingProjection,
   type LineupEdit,
+  liveGameShare,
   planLineupEdit,
   playerDayPoints,
+  projectedPoints,
   type ReplacementOption,
   requestAmountTenths,
   type SubRequestStatus,
-  type SwapValue,
-  swapValue,
   writeGateFor,
 } from "@injurysub/domain";
 import {
@@ -78,8 +77,9 @@ export type BoardOption = {
   upcomingGames: ProGame[];
   weekPoints: number;
   seasonAveragePoints: number | null;
-  // What he's worth by season averages, and against keeping the starter.
-  value: SwapValue;
+  designation: PlayerDesignation["status"];
+  // What he projects to from now on, by season averages; null without one.
+  projected: number | null;
   lineup: BoardLineupSlot[] | null;
 };
 
@@ -121,8 +121,8 @@ export type BoardStarter = {
   // What a substitution would cost him: what he counted for this week, today's points included
   // (behaviors D1, OQ26); null while an earlier swap leaves it unknown.
   forfeitTenths: number | null;
-  // What keeping him is worth by season averages; null when it can't be told.
-  keeping: KeepingValue | null;
+  // What keeping him projects to this week; null when it can't be told.
+  keeping: number | null;
   days: StarterDay[];
   // His games this week with a line, whatever his slot, and what he scored in them.
   gamesPlayed: number;
@@ -583,6 +583,17 @@ function gamesToCome(context: BoardContext, outlook: PlayerOutlook | undefined):
   );
 }
 
+// Those games for a projection, where one under way counts for what's left of it by its quarter,
+// whether or not he has a line in it yet.
+function projectedGames(context: BoardContext, outlook: PlayerOutlook | undefined): number {
+  const toCome = gamesToCome(context, outlook);
+  const state = todaysGameState(context, outlook);
+  if (state?.phase !== "live") return toCome.length;
+  const today = context.read.week.todayScoringPeriodId;
+  const later = toCome.filter((game) => game.scoringPeriodId !== today);
+  return later.length + liveGameShare(state.period);
+}
+
 function starterOf(
   context: BoardContext,
   slot: string,
@@ -594,13 +605,13 @@ function starterOf(
   const outlook = context.outlooks.get(playerId);
   const toCome = gamesToCome(context, outlook);
   const forfeitTenths = forfeitOf(context, playerId);
-  const keeping = keepingValue({
+  const keeping = keepingProjection({
     countedTenths: forfeitTenths,
     seasonAverage: outlook?.seasonAveragePoints ?? null,
-    gamesLeft: toCome.length,
+    games: projectedGames(context, outlook),
     designation: player.designation.status,
   });
-  const options = request === null ? optionsFor(context, player, keeping) : [];
+  const options = request === null ? optionsFor(context, player) : [];
   const shown = revealAll ? options : options.filter((option) => option.status !== "not_valid");
   const lines = linesOf(context.read, playerId);
   return {
@@ -688,11 +699,7 @@ function requestOf(request: SubRequestRecord): BoardRequest {
 }
 
 // Ready options first, each group's best first; one with no season average last.
-function optionsFor(
-  context: BoardContext,
-  injured: LineupPlayer,
-  keeping: KeepingValue | null
-): BoardOption[] {
+function optionsFor(context: BoardContext, injured: LineupPlayer): BoardOption[] {
   const result = classifyReplacementOptions({
     lineup: context.read.lineup,
     injuredPlayerId: injured.playerId,
@@ -705,11 +712,11 @@ function optionsFor(
     )
   );
   return result.options
-    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!, keeping))
+    .map((option) => optionOf(context, injured, option, bench.get(option.playerId)!))
     .sort(
       (a, b) =>
         STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
-        (b.value.worth ?? Number.MIN_SAFE_INTEGER) - (a.value.worth ?? Number.MIN_SAFE_INTEGER)
+        (b.projected ?? Number.MIN_SAFE_INTEGER) - (a.projected ?? Number.MIN_SAFE_INTEGER)
     );
 }
 
@@ -717,8 +724,7 @@ function optionOf(
   context: BoardContext,
   injured: LineupPlayer,
   option: ReplacementOption,
-  player: LineupPlayer,
-  keeping: KeepingValue | null
+  player: LineupPlayer
 ): BoardOption {
   const outlook = context.outlooks.get(player.playerId);
   const edit = planLineupEdit({
@@ -740,10 +746,12 @@ function optionOf(
     upcomingGames: toCome,
     weekPoints: weekPointsOf(context.read, player.playerId),
     seasonAveragePoints: outlook?.seasonAveragePoints ?? null,
-    value: swapValue(
-      { seasonAverage: outlook?.seasonAveragePoints ?? null, gamesLeft: toCome.length },
-      keeping
-    ),
+    designation: player.designation.status,
+    projected: projectedPoints({
+      seasonAverage: outlook?.seasonAveragePoints ?? null,
+      games: projectedGames(context, outlook),
+      designation: player.designation.status,
+    }),
     lineup:
       option.kind === "invalid"
         ? null

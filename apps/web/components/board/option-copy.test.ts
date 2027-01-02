@@ -2,14 +2,13 @@ import type { GameState, ProGame } from "@injurysub/espn";
 import { describe, expect, it } from "vitest";
 import type { BoardEdit, BoardOption } from "../../lib/server/board";
 import {
+  alreadyScoredText,
   gameDays,
-  keepingSentence,
-  optionGain,
   optionGames,
   optionLabel,
   optionMeta,
   optionNotes,
-  worthBar,
+  projectionText,
 } from "./option-copy";
 
 const PT = "America/Los_Angeles";
@@ -44,7 +43,8 @@ const option = (fields: Partial<BoardOption>): BoardOption => ({
   upcomingGames: [],
   weekPoints: 0,
   seasonAveragePoints: 31.2,
-  value: { worth: null, gain: null },
+  designation: "ACTIVE",
+  projected: null,
   lineup: null,
   ...fields,
 });
@@ -92,7 +92,7 @@ describe("optionNotes", () => {
     expect(optionNotes(option({ edit: twoMoves }))).toEqual(notes);
   });
 
-  it("says why an option isn't valid, and warns about points and games that won't count", () => {
+  it("says why an option isn't valid, and nothing about points he already scored", () => {
     expect(
       optionNotes(
         option({ status: "not_valid", reason: "taken", takenFor: "Joel Embiid", edit: null })
@@ -103,7 +103,7 @@ describe("optionNotes", () => {
     ).toEqual([{ kind: "stop", text: "No legal lineup with him in it." }]);
     expect(
       optionNotes(option({ warnings: ["already_scored", "no_games_left"], weekPoints: 5.7 }))
-    ).toEqual([{ kind: "taken", text: "−5.7 scored before you ask won't count" }]);
+    ).toEqual([]);
   });
 });
 
@@ -114,54 +114,24 @@ describe("optionLabel", () => {
       "Keegan Murray, ready once Sam approves"
     );
     expect(optionLabel(option({}), "commissioner", "Sam")).toBe("Keegan Murray, Sam decides");
-    const gains = [12.4, -47, 0.3].map((gain) =>
-      optionLabel(option({ value: { worth: 50, gain } }), "now", "Sam")
+    expect(optionLabel(option({ projected: 34.3 }), "now", "Sam")).toBe(
+      "Keegan Murray, ready now, projected 34 points"
     );
-    expect(gains).toEqual([
-      "Keegan Murray, ready now, worth about 12 more than keeping him",
-      "Keegan Murray, ready now, worth about 47 less than keeping him",
-      "Keegan Murray, ready now, worth about the same as keeping him",
-    ]);
   });
 });
 
-describe("what an option is worth", () => {
-  const keeping = { total: 71, soFar: 8.2, gamesLeft: 2, seasonAverage: 31.4 };
-  const worth = (value: BoardOption["value"]) => option({ value });
-
-  it("says the gain against keeping in whole points, signed, none where it can't be told", () => {
-    expect(optionGain(worth({ worth: 83.4, gain: 12.4 }))).toEqual({ text: "+12", better: true });
-    expect(optionGain(worth({ worth: 24, gain: -47 }))).toEqual({ text: "−47", better: false });
-    expect(optionGain(worth({ worth: 71, gain: -0.4 }))).toEqual({ text: "0", better: false });
-    expect(optionGain(worth({ worth: null, gain: null }))).toBeNull();
+describe("an option's row", () => {
+  it("projects him in whole points, none where it can't be told", () => {
+    expect(projectionText(34.3)).toBe("34");
+    expect(projectionText(0)).toBe("0");
+    expect(projectionText(null)).toBeNull();
   });
 
-  it("draws every bar on one scale, the best of them all filling it", () => {
-    const best = worth({ worth: 100, gain: 29 });
-    const half = worth({ worth: 50, gain: -21 });
-
-    expect(worthBar(half, [best, half], keeping)).toEqual({ share: 0.5, keeping: 0.71 });
-    expect(worthBar(half, [half], keeping)).toEqual({ share: 50 / 71, keeping: 1 });
-    expect(worthBar(half, [best, half], null)).toEqual({ share: 0.5, keeping: null });
-    expect(worthBar(worth({ worth: null, gain: null }), [best], keeping)).toBeNull();
-    expect(worthBar(worth({ worth: 0, gain: 0 }), [worth({ worth: 0, gain: 0 })], null)).toBeNull();
-  });
-
-  it("says what keeping him is worth, the estimate first", () => {
-    expect(keepingSentence(keeping)).toBe(
-      "By season averages, keeping him is worth about 71: 8.2 so far, plus 2 games at 31.4."
+  it("says the points he already scored won't count, as scored, and nothing when he has none", () => {
+    expect(alreadyScoredText(option({ warnings: ["already_scored"], weekPoints: 38.7 }))).toBe(
+      "38.7 already scored won't count"
     );
-    expect(keepingSentence({ ...keeping, soFar: 0, total: 31.4, gamesLeft: 1 })).toBe(
-      "By season averages, keeping him is worth about 31: 1 game at 31.4."
-    );
-    // OUT, suspended or done for the week: what he has is all there is.
-    expect(keepingSentence({ ...keeping, gamesLeft: 0, total: 8.2 })).toBe(
-      "By season averages. Keeping him is worth the 8.2 he has."
-    );
-    expect(keepingSentence({ ...keeping, gamesLeft: 0, soFar: 0, total: 0 })).toBe(
-      "By season averages. Keeping him is worth nothing."
-    );
-    expect(keepingSentence(null)).toBeNull();
+    expect(alreadyScoredText(option({ warnings: ["no_games_left"] }))).toBeNull();
   });
 
   it("says his team, positions and average, and his games left after a live game's state", () => {
@@ -177,6 +147,14 @@ describe("what an option is worth", () => {
 
     expect(optionMeta(option({}))).toBe("SAC · SF/PF · avg 31.2");
     expect(optionMeta(option({ seasonAveragePoints: null }))).toBe("SAC · SF/PF · avg —");
+    const statuses = (["OUT", "SUSPENSION", "DAY_TO_DAY"] as const).map((designation) =>
+      optionMeta(option({ designation }))
+    );
+    expect(statuses).toEqual([
+      "SAC · SF/PF · avg 31.2 · OUT",
+      "SAC · SF/PF · avg 31.2 · suspended",
+      "SAC · SF/PF · avg 31.2 · day-to-day",
+    ]);
     expect(optionGames(option(playing), PT)).toEqual({
       text: "Live, Q3 vs BOS · 1 game left · Fri",
       live: true,
